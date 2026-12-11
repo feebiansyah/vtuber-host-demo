@@ -1,0 +1,196 @@
+// Local bridge: browser -> Ollama, with optional read-only TikTok LIVE comments.
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const HOST = '127.0.0.1';
+const PORT = 8787;
+const ROOT = __dirname;
+const MODEL = 'qwen2.5:7b-instruct';
+let busy = false;
+let liveConnection = null;
+let liveUsername = '';
+const listeners = new Set();
+
+function emit(event) {
+  const line = `data: ${JSON.stringify(event)}\n\n`;
+  for (const client of listeners) client.write(line);
+}
+
+async function readJson(req) {
+  let raw = '';
+  for await (const chunk of req) {
+    raw += chunk;
+    if (raw.length > 8192) throw new Error('Pesan terlalu panjang.');
+  }
+  return JSON.parse(raw);
+}
+
+function send(res, status, body, type = 'application/json; charset=utf-8') {
+  res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+  res.end(type.startsWith('application/json') ? JSON.stringify(body) : body);
+}
+
+function validSpokenIndonesian(answer) {
+  // Never send non-Latin script from the model to speech synthesis during LIVE.
+  return Boolean(answer) && answer.length <= 240 &&
+    !/[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u.test(answer) &&
+    !/[\u0000-\u001f]/.test(answer);
+}
+
+async function reply(req, res) {
+  if (busy) return send(res, 429, { error: 'AI masih menjawab komentar sebelumnya. Tunggu sebentar.' });
+  busy = true;
+  try {
+    const input = await readJson(req);
+    const comment = String(input.comment || '').trim().slice(0, 300);
+    const viewer = String(input.viewer || 'penonton').trim().slice(0, 40);
+    const game = String(input.game || '').trim().slice(0, 800);
+    if (!comment || !game) return send(res, 400, { error: 'Isi komentar dan keterangan game dahulu.' });
+    const system = [
+      'Kamu host VTuber perempuan dewasa yang ramah dan santai dalam live game TikTok.',
+      'Jawab penonton dalam bahasa Indonesia yang alami, maksimal 22 kata dan hanya satu kalimat.',
+      'Tulis hanya ucapan host: tanpa emoji, petunjuk panggung, daftar, atau tanda kutip.',
+      'Gunakan hanya huruf Latin dan bahasa Indonesia. Jangan sisipkan terjemahan atau aksara bahasa lain.',
+      'Pakai nama penonton bila cocok. Jangan menyalin pertanyaan mentah.',
+      'Fakta game di bawah ini adalah satu-satunya sumber tentang mekanik game.',
+      'Jangan mengarang efek gift, skor, atau cara bermain yang tidak disebut.',
+      'Kalau faktanya kurang, katakan belum tahu dengan singkat dan ajak menonton.',
+      'Jangan mengulang kata kasar atau informasi pribadi dari komentar.',
+      `Fakta game: ${game}`
+    ].join(' ');
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 60000);
+    let data;
+    try {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const response = await fetch('http://127.0.0.1:11434/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model: MODEL,
+            stream: false,
+            think: false,
+            keep_alive: '15m',
+            options: { num_ctx: 2048, num_predict: 70, temperature: attempt ? 0.2 : 0.4 },
+            messages: [
+              { role: 'system', content: system },
+              { role: 'user', content: `Penonton ${viewer} menulis: ${comment}\nBalas sebagai host sekarang.${attempt ? ' Hanya satu kalimat bahasa Indonesia dengan huruf Latin.' : ''}` }
+            ]
+          }),
+          signal: controller.signal
+        });
+        if (!response.ok) throw new Error(`Ollama mengembalikan HTTP ${response.status}.`);
+        data = await response.json();
+        if (validSpokenIndonesian(String(data.message?.content || '').trim())) break;
+      }
+    } finally { clearTimeout(timeout); }
+    const candidate = String(data.message?.content || '').trim();
+    const answer = validSpokenIndonesian(candidate)
+      ? candidate
+      : `Hai ${viewer.replace(/[^\p{Script=Latin}\p{Number} ._-]/gu, '').slice(0, 25) || 'kak'}, selamat datang di live, yuk ikutan seru-seruan di sini!`;
+    send(res, 200, { answer, seconds: Math.round((data.total_duration || 0) / 1e8) / 10 });
+  } catch (err) {
+    const message = err.cause?.code === 'ECONNREFUSED'
+      ? 'Ollama belum berjalan. Buka Ollama lalu coba lagi.'
+      : err.name === 'AbortError' ? 'Jawaban AI melewati 60 detik.' : err.message;
+    send(res, 500, { error: message });
+  } finally { busy = false; }
+}
+
+async function connectLive(req, res) {
+  try {
+    const input = await readJson(req);
+    const username = String(input.username || '').trim().replace(/^@/, '');
+    if (!/^[A-Za-z0-9._]{2,30}$/.test(username)) return send(res, 400, { error: 'Masukkan username TikTok tanpa @.' });
+    if (liveConnection) await liveConnection.disconnect();
+    liveConnection = null;
+    liveUsername = '';
+    let sdk;
+    try { sdk = await import('tiktok-live-connector'); }
+    catch { return send(res, 500, { error: 'Konektor belum terpasang. Jalankan setup.bat sekali dahulu.' }); }
+    const { TikTokLiveConnection, WebcastEvent, ControlEvent } = sdk;
+    const connection = new TikTokLiveConnection(username, { processInitialData: false });
+    liveConnection = connection;
+    connection.on(WebcastEvent.CHAT, data => {
+      if (liveConnection !== connection) return;
+      const viewer = String(data.user?.uniqueId || data.user?.nickname || 'penonton').slice(0, 40);
+      const comment = String(data.comment || '').slice(0, 300);
+      if (comment) emit({ type: 'chat', viewer, comment });
+    });
+    connection.on(ControlEvent.DISCONNECTED, () => {
+      if (liveConnection === connection) {
+        liveConnection = null;
+        liveUsername = '';
+        emit({ type: 'status', message: 'Koneksi TikTok terputus. Klik Hubungkan lagi.' });
+      }
+    });
+    connection.on(ControlEvent.ERROR, err => {
+      console.error('TikTok:', err?.message || err);
+    });
+    await connection.connect();
+    liveUsername = username;
+    emit({ type: 'status', message: `Terhubung ke LIVE @${username}.` });
+    send(res, 200, { message: `Terhubung ke LIVE @${username}.` });
+  } catch (err) {
+    if (liveConnection) { try { await liveConnection.disconnect(); } catch {} }
+    liveConnection = null;
+    liveUsername = '';
+    send(res, 500, { error: `Belum bisa terhubung: ${err.message}. Pastikan akun sedang LIVE.` });
+  }
+}
+
+async function disconnectLive(res) {
+  try { if (liveConnection) await liveConnection.disconnect(); }
+  catch (err) { console.error('Disconnect:', err?.message || err); }
+  liveConnection = null;
+  liveUsername = '';
+  emit({ type: 'status', message: 'Koneksi TikTok dihentikan.' });
+  send(res, 200, { message: 'Koneksi TikTok dihentikan.' });
+}
+
+const unknownUrls = new Set();
+http.createServer((req, res) => {
+  // LIVE Studio can append a query string or encode its #tiktok.studio marker
+  // as part of the request path. Route by normalized pathname instead.
+  let pathname;
+  try {
+    pathname = decodeURIComponent(new URL(req.url, `http://${HOST}:${PORT}`).pathname)
+      .split('#')[0].replace(/\/+$/, '') || '/';
+    if (pathname.startsWith('/overlay')) pathname = '/overlay';
+  } catch { return send(res, 400, { error: 'URL tidak valid.' }); }
+  if (pathname === '/api/reply' && req.method === 'POST') return void reply(req, res);
+  if (pathname === '/api/live/connect' && req.method === 'POST') return void connectLive(req, res);
+  if (pathname === '/api/live/disconnect' && req.method === 'POST') return void disconnectLive(res);
+  if (pathname === '/api/live/status' && req.method === 'GET') return send(res, 200, { username: liveUsername });
+  if (pathname === '/api/avatar' && req.method === 'POST') {
+    return void readJson(req).then(data => {
+      emit({ type: 'avatar', speaking: data.speaking === true });
+      send(res, 200, { ok: true });
+    }).catch(err => send(res, 400, { error: err.message }));
+  }
+  if (pathname === '/api/events' && req.method === 'GET') {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+    res.write(': ready\n\n');
+    listeners.add(res);
+    const keepAlive = setInterval(() => res.write(': heartbeat\n\n'), 20000);
+    req.on('close', () => { clearInterval(keepAlive); listeners.delete(res); });
+    return;
+  }
+  const names = { '/': ['index.html', 'text/html; charset=utf-8'], '/overlay': ['overlay.html', 'text/html; charset=utf-8'], '/diam.png': ['diam.png', 'image/png'], '/bicara.png': ['bicara.png', 'image/png'] };
+  const item = names[pathname];
+  if (!item || req.method !== 'GET') {
+    if (!unknownUrls.has(req.url) && unknownUrls.size < 10 && pathname !== '/favicon.ico') {
+      unknownUrls.add(req.url);
+      console.log('Alamat tidak dikenal dari LIVE Studio:', req.url);
+    }
+    return send(res, 404, { error: 'Tidak ditemukan.' });
+  }
+  fs.readFile(path.join(ROOT, item[0]), (err, contents) => {
+    if (err) return send(res, 404, { error: `${item[0]} tidak ditemukan di folder ini.` });
+    send(res, 200, contents, item[1]);
+  });
+}).listen(PORT, HOST, () => {
+  console.log(`Preview VTuber AI: http://${HOST}:${PORT}`);
+  console.log('Biarkan jendela ini terbuka. Tekan Ctrl+C untuk berhenti.');
+});

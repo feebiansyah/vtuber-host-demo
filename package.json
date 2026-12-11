@@ -1,0 +1,9 @@
+{
+  "name": "vtuber-host-demo",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Preview lokal VTuber AI dengan konektor baca komentar TikTok LIVE",
+  "dependencies": {
+    "tiktok-live-connector": "2.5.0"
+  }
+}

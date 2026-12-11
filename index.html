@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Preview Host VTuber AI</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #171723; color: #fff; display: grid; place-items: center; min-height: 100vh; }
+    main { width: min(94vw, 760px); padding: 24px; }
+    h1 { margin: 0 0 4px; font-size: 24px; }
+    .hint { color: #c8c8d6; line-height: 1.5; margin: 0 0 16px; }
+    .stage { height: min(55vh, 520px); min-height: 300px; display: flex; justify-content: center; align-items: end; border: 1px solid #655779; border-radius: 18px; background: radial-gradient(circle at 50% 65%, #473662, #242338 68%); overflow: hidden; }
+    .avatar { position: relative; width: min(78%, 360px); height: 96%; transform-origin: bottom center; animation: breathe 3.2s ease-in-out infinite; }
+    .avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: bottom; }
+    .avatar img[hidden] { display: none; }
+    @keyframes breathe { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-4px) scale(1.008); } }
+    label { display: block; font-size: 14px; margin: 12px 0 6px; }
+    input, textarea { width: 100%; border: 1px solid #6f6487; border-radius: 9px; padding: 10px; font: inherit; color: white; background: #28283b; }
+    textarea { min-height: 65px; resize: vertical; }
+    button { margin-top: 13px; padding: 11px 16px; border: none; border-radius: 10px; font: inherit; font-weight: 700; background: #bba4f5; cursor: pointer; }
+    button:disabled { opacity: .55; cursor: wait; }
+    #status { min-height: 24px; margin-top: 12px; color: #d5cae9; }
+    #answer { min-height: 45px; line-height: 1.5; font-weight: 600; }
+    .live { margin-top: 22px; padding: 16px; background:#272638; border:1px solid #504760; border-radius:12px; }
+    .live h2 { margin:0 0 5px; font-size:18px; }
+    .live input[type=checkbox] { width:auto; margin-right:8px; }
+    .live button { margin-right:8px; }
+    #messages { max-height:180px; overflow:auto; display:grid; gap:7px; margin-top:10px; }
+    .message { background:#343248; border-radius:8px; padding:8px; display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    .message button { margin:0; padding:7px 9px; white-space:nowrap; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Preview Host VTuber AI</h1>
+    <p class="hint">Tes jawaban AI secara lokal. Belum membaca komentar TikTok dan belum mengirim suara ke LIVE Studio.</p>
+    <div class="stage"><div class="avatar"><img id="idle" src="diam.png" alt="VTuber diam"><img id="talk" src="bicara.png" alt="VTuber berbicara" hidden></div></div>
+    <label for="game">Fakta game (ubah jika kamu memakai game lain)</label>
+    <textarea id="game">Country Push. Penonton mengetik indonesia atau malaysia untuk memilih tim. Like dan gift memicu event bus sesuai aturan yang ditampilkan di game. Jangan menyebut angka atau efek gift yang belum diberikan.</textarea>
+    <label for="viewer">Nama penonton</label><input id="viewer" value="Rani" maxlength="40">
+    <label for="comment">Komentar contoh</label><input id="comment" value="Kak, ini game apa dan cara ikutan gimana?" maxlength="300">
+    <button id="ask">Buat jawaban &amp; bicara</button>
+    <div id="status" role="status"></div>
+    <p id="answer" aria-live="polite"></p>
+    <section class="live">
+      <h2>Komentar TikTok LIVE</h2>
+      <p class="hint">Hubungkan hanya saat akunmu sedang LIVE. Koneksi ini membaca komentar; tidak mengirim chat atau gift.</p>
+      <label for="username">Username TikTok akun yang live (tanpa @)</label>
+      <input id="username" placeholder="contoh: namaakunmu" autocomplete="off">
+      <button id="connect">Hubungkan komentar</button>
+      <button id="disconnect">Putuskan</button>
+      <p id="liveStatus" role="status">Belum terhubung.</p>
+      <label><input type="checkbox" id="auto"> Jawab komentar otomatis (maksimal satu jawaban setiap 15 detik; pesan pilih tim dilewati)</label>
+      <div id="messages"></div>
+    </section>
+  </main>
+  <script>
+    const idle = document.getElementById('idle');
+    const talk = document.getElementById('talk');
+    const status = document.getElementById('status');
+    const answer = document.getElementById('answer');
+    const button = document.getElementById('ask');
+    const liveStatus = document.getElementById('liveStatus');
+    const messages = document.getElementById('messages');
+    let lastAuto = 0;
+    let mouthTimer;
+    function avatarEvent(speaking) {
+      fetch('/api/avatar', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({speaking}) }).catch(() => {});
+    }
+    function showTalk(on) { idle.hidden = on; talk.hidden = !on; }
+    function speak(text) {
+      if (!('speechSynthesis' in window)) { status.textContent = 'Suara tidak tersedia di browser ini.'; return; }
+      speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = 'id-ID';
+      utterance.rate = 1.03;
+      const voice = speechSynthesis.getVoices().find(v => v.lang.toLowerCase().startsWith('id'));
+      if (voice) utterance.voice = voice;
+      utterance.onstart = () => { status.textContent = 'Sedang berbicara…'; avatarEvent(true); showTalk(true); mouthTimer = setInterval(() => showTalk(talk.hidden), 170); };
+      utterance.onend = utterance.onerror = () => { clearInterval(mouthTimer); avatarEvent(false); showTalk(false); status.textContent = 'Selesai.'; };
+      speechSynthesis.speak(utterance);
+    }
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      speechSynthesis.cancel();
+      clearInterval(mouthTimer);
+      showTalk(false);
+      avatarEvent(false);
+      answer.textContent = '';
+      status.textContent = 'AI sedang menyusun jawaban…';
+      try {
+        const response = await fetch('/api/reply', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ game: document.getElementById('game').value, viewer: document.getElementById('viewer').value, comment: document.getElementById('comment').value })
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Tidak bisa menghubungi AI.');
+        answer.textContent = data.answer;
+        status.textContent = `AI menjawab dalam ${data.seconds || '?'} detik.`;
+        speak(data.answer);
+      } catch (err) { status.textContent = `Gagal: ${err.message}`; }
+      finally { button.disabled = false; }
+    });
+    for (const img of [idle, talk]) img.addEventListener('error', () => { status.textContent = 'Gambar tidak ditemukan. Masukkan diam.png dan bicara.png ke folder yang sama dengan start-host.bat.'; });
+    async function liveAction(endpoint, payload) {
+      liveStatus.textContent = 'Memproses koneksi…';
+      try {
+        const response = await fetch(endpoint, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload) });
+        const data = await response.json();
+        liveStatus.textContent = data.message || data.error || 'Tidak ada respons.';
+      } catch (err) { liveStatus.textContent = `Gagal: ${err.message}`; }
+    }
+    document.getElementById('connect').addEventListener('click', () => liveAction('/api/live/connect', { username:document.getElementById('username').value }));
+    document.getElementById('disconnect').addEventListener('click', () => liveAction('/api/live/disconnect', {}));
+    fetch('/api/live/status').then(r => r.json()).then(s => { if (s.username) liveStatus.textContent = `Terhubung ke LIVE @${s.username}.`; }).catch(() => {});
+    const events = new EventSource('/api/events');
+    events.onmessage = ({data}) => {
+      const event = JSON.parse(data);
+      if (event.type === 'status') { liveStatus.textContent = event.message; return; }
+      if (event.type !== 'chat') return;
+      const row = document.createElement('div');
+      row.className = 'message';
+      const text = document.createElement('span');
+      text.textContent = `@${event.viewer}: ${event.comment}`;
+      const reply = document.createElement('button');
+      reply.textContent = 'Jawab';
+      reply.addEventListener('click', () => {
+        document.getElementById('viewer').value = event.viewer;
+        document.getElementById('comment').value = event.comment;
+        button.click();
+      });
+      row.append(text, reply);
+      messages.prepend(row);
+      while (messages.children.length > 12) messages.lastElementChild.remove();
+      const teamCommand = /^(indonesia|malaysia|1|2)$/i.test(event.comment.trim());
+      const now = Date.now();
+      if (document.getElementById('auto').checked && !teamCommand && !button.disabled && now - lastAuto >= 15000) {
+        lastAuto = now;
+        reply.click();
+      }
+    };
+    events.onerror = () => { liveStatus.textContent = 'Koneksi lokal terputus. Periksa jendela start-host.bat.'; };
+  </script>
+</body>
+</html>

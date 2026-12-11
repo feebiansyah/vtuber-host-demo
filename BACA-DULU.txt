@@ -1,0 +1,28 @@
+PREVIEW HOST VTUBER AI (tes lokal)
+
+1. Ekstrak ZIP ini ke satu folder.
+2. Salin diam.png dan bicara.png milikmu ke folder hasil ekstrak,
+   sejajar dengan start-host.bat.
+3. Pasang Node.js LTS dari https://nodejs.org/en/download jika belum ada.
+4. Pastikan Ollama berjalan dan model qwen2.5:7b-instruct sudah diunduh.
+5. Klik dua kali setup.bat SEKALI untuk memasang konektor komentar.
+   Ini membutuhkan internet. Setelah selesai, klik start-host.bat.
+   Biarkan jendela hitamnya terbuka.
+6. Buka http://127.0.0.1:8787 di Chrome. Ini panel kontrol.
+7. Ubah fakta game, nama penonton dan komentar, lalu klik
+   "Buat jawaban & bicara".
+8. Ketika kamu sudah LIVE, isi username TikTok dan klik Hubungkan komentar.
+   Komentar muncul dalam daftar. Klik Jawab di samping komentar untuk
+   mengetes. Centang Jawab otomatis hanya setelah tes berhasil.
+9. Untuk menampilkan hanya karakter di TikTok LIVE Studio, tambahkan sumber
+   Link/Web page beralamat http://127.0.0.1:8787/overlay dan letakkan di
+   atas sumber game. Suara diucapkan dari Chrome, jadi Desktop Audio di
+   LIVE Studio harus menangkap suara komputer.
+
+Konektor komentar memakai proyek GitHub TikTok-Live-Connector yang tidak
+resmi. Akun harus sedang LIVE untuk tersambung dan layanan bisa berubah.
+Program ini hanya membaca chat publik, tidak login ke akun TikTok dan
+tidak mengirim pesan ke TikTok. Kontrol Chrome harus tetap terbuka
+agar AI dan suara bekerja. Tutup jendela hitam atau tekan Ctrl+C untuk
+menghentikan server. Teks komentar yang dipilih dikirim ke Ollama lokal,
+bukan ke layanan AI cloud.
