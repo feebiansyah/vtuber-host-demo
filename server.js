@@ -46,6 +46,7 @@ async function reply(req, res) {
     const comment = String(input.comment || '').trim().slice(0, 300);
     const viewer = String(input.viewer || 'penonton').trim().slice(0, 40);
     const game = String(input.game || '').trim().slice(0, 800);
+    const idle = input.idle === true;
     if (!comment || !game) return send(res, 400, { error: 'Isi komentar dan keterangan game dahulu.' });
     const system = [
       'Kamu host VTuber perempuan dewasa yang ramah dan santai dalam live game TikTok.',
@@ -57,6 +58,7 @@ async function reply(req, res) {
       'Jangan mengarang efek gift, skor, atau cara bermain yang tidak disebut.',
       'Kalau faktanya kurang, katakan belum tahu dengan singkat dan ajak menonton.',
       'Jangan mengulang kata kasar atau informasi pribadi dari komentar.',
+      'Jika menyapa tanpa komentar baru, jangan menyebut chat sepi, jangan mengaku ada penonton atau hadiah yang baru masuk.',
       `Fakta game: ${game}`
     ].join(' ');
     const controller = new AbortController();
@@ -75,7 +77,9 @@ async function reply(req, res) {
             options: { num_ctx: 2048, num_predict: 70, temperature: attempt ? 0.2 : 0.4 },
             messages: [
               { role: 'system', content: system },
-              { role: 'user', content: `Penonton ${viewer} menulis: ${comment}\nBalas sebagai host sekarang.${attempt ? ' Hanya satu kalimat bahasa Indonesia dengan huruf Latin.' : ''}` }
+              { role: 'user', content: idle
+                ? `Buat satu ucapan host untuk menghidupkan LIVE tanpa mengaku menanggapi komentar. Tema: ${comment}${attempt ? ' Hanya satu kalimat bahasa Indonesia dengan huruf Latin.' : ''}`
+                : `Penonton ${viewer} menulis: ${comment}\nBalas sebagai host sekarang.${attempt ? ' Hanya satu kalimat bahasa Indonesia dengan huruf Latin.' : ''}` }
             ]
           }),
           signal: controller.signal
@@ -88,7 +92,8 @@ async function reply(req, res) {
     const candidate = String(data.message?.content || '').trim();
     const answer = validSpokenIndonesian(candidate)
       ? candidate
-      : `Hai ${viewer.replace(/[^\p{Script=Latin}\p{Number} ._-]/gu, '').slice(0, 25) || 'kak'}, selamat datang di live, yuk ikutan seru-seruan di sini!`;
+      : idle ? 'Yuk, ikut main bareng aku dan tulis pilihanmu di chat!'
+        : `Hai ${viewer.replace(/[^\p{Script=Latin}\p{Number} ._-]/gu, '').slice(0, 25) || 'kak'}, selamat datang di live, yuk ikutan seru-seruan di sini!`;
     send(res, 200, { answer, seconds: Math.round((data.total_duration || 0) / 1e8) / 10 });
   } catch (err) {
     const message = err.cause?.code === 'ECONNREFUSED'
