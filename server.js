@@ -40,6 +40,19 @@ function validSpokenIndonesian(answer) {
     !/[\u0000-\u001f]/.test(answer);
 }
 
+function isGameComment(comment) {
+  return /\b(country push|game|permainan|main apa|cara (ikut|main)|tim|indonesia|malaysia|bus|skor|like|gift|rose|menang|kalah)\b/i.test(comment);
+}
+
+function safeViewerName(viewer) {
+  return viewer.replace(/[^\p{Script=Latin}\p{Number} ._-]/gu, '').slice(0, 25) || 'kak';
+}
+
+function relevantAnswer(answer, gameRelated, idle) {
+  return validSpokenIndonesian(answer) &&
+    (idle || gameRelated || !/\b(country push|indonesia|malaysia|tim|bus|gift|like|skor)\b/i.test(answer));
+}
+
 async function reply(req, res) {
   if (busy) return send(res, 429, { error: 'AI masih menjawab komentar sebelumnya. Tunggu sebentar.' });
   busy = true;
@@ -49,25 +62,26 @@ async function reply(req, res) {
     const viewer = String(input.viewer || 'penonton').trim().slice(0, 40);
     const game = String(input.game || '').trim().slice(0, 800);
     const idle = input.idle === true;
+    const gameRelated = idle || isGameComment(comment);
     if (!comment || !game) return send(res, 400, { error: 'Isi komentar dan keterangan game dahulu.' });
     const historyKey = viewer.toLowerCase();
     const earlier = (viewerHistory.get(historyKey) || []).filter(item => Date.now() - item.at < 20 * 60 * 1000);
-    const context = earlier.map(item => `Penonton: ${item.comment}\nHost: ${item.answer}`).join('\n');
+    const context = earlier.filter(item => gameRelated || !item.gameRelated)
+      .map(item => `Penonton: ${item.comment}\nHost: ${item.answer}`).join('\n');
     const system = [
       'Kamu host VTuber perempuan dewasa yang sedang live game, hangat, spontan, sedikit jahil, seperti ngobrol langsung dengan teman.',
+      'Komentar TERAKHIR penonton adalah prioritas utama. Jawab maksudnya secara langsung, jangan alihkan ke topik lain.',
       'Tanggapi isi komentar secara spesifik, bukan kalimat template. Boleh bereaksi dulu lalu menjawab. Variasikan panjang dan pembuka kalimat.',
       'Gunakan bahasa Indonesia sehari-hari, satu atau dua kalimat pendek, sekitar 8 sampai 30 kata. Boleh bertanya balik sesekali jika memang nyambung.',
       'Sesekali boleh tertawa kecil dengan kata hehe bila situasinya lucu; jangan memaksa tawa di setiap balasan atau terus mengulang nama penonton.',
       'Tulis hanya ucapan yang akan dibacakan: tanpa emoji, petunjuk panggung, daftar, atau tanda kutip.',
       'Gunakan hanya huruf Latin dan bahasa Indonesia. Jangan sisipkan terjemahan atau aksara bahasa lain.',
       'Pakai nama penonton bila cocok. Jangan menyalin pertanyaan mentah atau mengulang persis jawaban sebelumnya.',
-      'Contoh arah gaya, jangan disalin: untuk ajakan main bareng, tanggapi dengan hangat lalu ajak memilih tim; untuk pertanyaan tentang game, sebut nama game dan cara ikut dengan santai.',
-      'Fakta game di bawah ini adalah satu-satunya sumber tentang mekanik game.',
-      'Jangan mengarang efek gift, skor, atau cara bermain yang tidak disebut.',
-      'Kalau faktanya kurang, katakan belum tahu dengan singkat dan ajak menonton.',
       'Jangan mengulang kata kasar atau informasi pribadi dari komentar.',
       'Jika menyapa tanpa komentar baru, jangan menyebut chat sepi, jangan mengaku ada penonton atau hadiah yang baru masuk.',
-      `Fakta game: ${game}`
+      gameRelated
+        ? `Jika komentar tentang game, gunakan fakta ini saja dan jangan mengarang mekaniknya: ${game}`
+        : 'Ini obrolan santai di luar game. Jawab pertanyaan pribadi secara langsung seperti teman ngobrol; jangan sebut tim, bus, negara, hadiah, atau ajak memilih tim kecuali penonton sendiri menanyakannya.'
     ].join(' ');
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 60000);
@@ -87,26 +101,29 @@ async function reply(req, res) {
               { role: 'system', content: system },
               { role: 'user', content: idle
                 ? `Buat ucapan pendek untuk menghidupkan LIVE tanpa mengaku menanggapi komentar. Tema: ${comment}\nBeberapa ucapan host terakhir yang tidak boleh diulang: ${recentAnswers.slice(-3).join(' | ')}${attempt ? '\nTulis ulang hanya dalam bahasa Indonesia dengan huruf Latin.' : ''}`
-                : `${context ? `Obrolan sebelumnya dengan penonton ini:\n${context}\n` : ''}Beberapa ucapan host terakhir yang tidak boleh diulang: ${recentAnswers.slice(-3).join(' | ')}\nPenonton bernama ${viewer} menulis: ${comment}\nBalas secara natural sebagai host sekarang.${attempt ? ' Tulis ulang hanya dalam bahasa Indonesia dengan huruf Latin.' : ''}` }
+                : `${context ? `Obrolan sebelumnya dengan penonton ini:\n${context}\n` : ''}${gameRelated ? `Beberapa ucapan host terakhir yang tidak boleh diulang: ${recentAnswers.slice(-3).join(' | ')}\n` : ''}Penonton bernama ${viewer} menulis: ${comment}\nBalas komentar terakhir ini secara langsung.${attempt ? ' Jawaban sebelumnya melenceng atau bukan bahasa Indonesia; tulis ulang tanpa mengalihkan ke game.' : ''}` }
             ]
           }),
           signal: controller.signal
         });
         if (!response.ok) throw new Error(`Ollama mengembalikan HTTP ${response.status}.`);
         data = await response.json();
-        if (validSpokenIndonesian(String(data.message?.content || '').trim())) break;
+        if (relevantAnswer(String(data.message?.content || '').trim(), gameRelated, idle)) break;
       }
     } finally { clearTimeout(timeout); }
     const candidate = String(data.message?.content || '').trim();
-    const answer = validSpokenIndonesian(candidate)
+    const answer = relevantAnswer(candidate, gameRelated, idle)
       ? candidate
       : idle ? 'Yuk, ikut main bareng aku dan tulis pilihanmu di chat!'
-        : `Hai ${viewer.replace(/[^\p{Script=Latin}\p{Number} ._-]/gu, '').slice(0, 25) || 'kak'}, selamat datang di live, yuk ikutan seru-seruan di sini!`;
+        : !gameRelated && /ngantuk|tidur/i.test(comment) ? 'Belum nih, masih asyik ngobrol. Kamu sendiri udah ngantuk?'
+        : !gameRelated && /nama|panggil/i.test(comment) ? `Aku panggil kamu ${safeViewerName(viewer)} ya?`
+        : !gameRelated ? 'Hehe, aku dengerin kok. Cerita lagi dong.'
+        : `Hai ${safeViewerName(viewer)}, yuk ikutan seru-seruan di sini!`;
     recentAnswers.push(answer);
     if (recentAnswers.length > 8) recentAnswers.shift();
     if (!idle) {
       viewerHistory.delete(historyKey);
-      viewerHistory.set(historyKey, [...earlier.slice(-2), { comment, answer, at: Date.now() }]);
+      viewerHistory.set(historyKey, [...earlier.slice(-2), { comment, answer, gameRelated, at: Date.now() }]);
       if (viewerHistory.size > 50) viewerHistory.delete(viewerHistory.keys().next().value);
     }
     send(res, 200, { answer, seconds: Math.round((data.total_duration || 0) / 1e8) / 10 });
