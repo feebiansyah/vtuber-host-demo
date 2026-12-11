@@ -41,6 +41,10 @@
     <textarea id="game">Country Push. Penonton mengetik indonesia atau malaysia untuk memilih tim. Like dan gift memicu event bus sesuai aturan yang ditampilkan di game. Jangan menyebut angka atau efek gift yang belum diberikan.</textarea>
     <label for="viewer">Nama penonton</label><input id="viewer" value="Rani" maxlength="40">
     <label for="comment">Komentar contoh</label><input id="comment" value="Kak, ini game apa dan cara ikutan gimana?" maxlength="300">
+    <label for="voice">Suara host</label>
+    <select id="voice" style="width:100%;border:1px solid #6f6487;border-radius:9px;padding:10px;font:inherit;color:white;background:#28283b"></select>
+    <button id="previewVoice" type="button">Dengar contoh suara</button>
+    <p class="hint" id="voiceHint">Memeriksa suara yang tersedia di browser…</p>
     <button id="ask">Buat jawaban &amp; bicara</button>
     <div id="status" role="status"></div>
     <p id="answer" aria-live="polite"></p>
@@ -66,6 +70,39 @@
     const liveStatus = document.getElementById('liveStatus');
     const messages = document.getElementById('messages');
     const idleChat = document.getElementById('idleChat');
+    const voiceSelect = document.getElementById('voice');
+    const voiceHint = document.getElementById('voiceHint');
+    const savedVoice = localStorage.getItem('vtuberVoice') || '';
+    function loadVoices() {
+      if (!('speechSynthesis' in window)) {
+        voiceSelect.disabled = true;
+        voiceHint.textContent = 'Browser ini tidak menyediakan suara.';
+        return;
+      }
+      const voices = speechSynthesis.getVoices();
+      const indonesian = voices.filter(v => /^id([-_]|$)/i.test(v.lang));
+      const options = indonesian.length ? indonesian : voices;
+      const chosen = voiceSelect.value || savedVoice;
+      voiceSelect.replaceChildren();
+      for (const v of options) {
+        const option = document.createElement('option');
+        option.value = v.voiceURI;
+        option.textContent = `${v.name} (${v.lang})`;
+        voiceSelect.append(option);
+      }
+      if (options.some(v => v.voiceURI === chosen)) voiceSelect.value = chosen;
+      voiceHint.textContent = !voices.length
+        ? 'Daftar suara sedang dimuat; coba beberapa detik lagi.'
+        : indonesian.length
+          ? `${indonesian.length} suara bahasa Indonesia tersedia. Pilih lalu dengarkan contoh.`
+          : 'Belum ada suara bahasa Indonesia di browser ini. Suara lain mungkin salah melafalkan bahasa Indonesia.';
+    }
+    voiceSelect.addEventListener('change', () => localStorage.setItem('vtuberVoice', voiceSelect.value));
+    if ('speechSynthesis' in window) {
+      speechSynthesis.addEventListener('voiceschanged', loadVoices);
+      loadVoices();
+    } else loadVoices();
+    document.getElementById('previewVoice').addEventListener('click', () => speak('Halo semuanya, aku siap nemenin kalian main hari ini. Yuk, ngobrol di chat!'));
     let lastAuto = 0;
     let lastActivity = Date.now();
     let liveConnected = false;
@@ -82,7 +119,7 @@
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = 'id-ID';
       utterance.rate = 1.03;
-      const voice = speechSynthesis.getVoices().find(v => v.lang.toLowerCase().startsWith('id'));
+      const voice = speechSynthesis.getVoices().find(v => v.voiceURI === voiceSelect.value) || speechSynthesis.getVoices().find(v => /^id([-_]|$)/i.test(v.lang));
       if (voice) utterance.voice = voice;
       utterance.onstart = () => { speaking = true; status.textContent = 'Sedang berbicara…'; avatarEvent(true); showTalk(true); mouthTimer = setInterval(() => showTalk(talk.hidden), 170); };
       utterance.onend = utterance.onerror = () => { speaking = false; lastActivity = Date.now(); clearInterval(mouthTimer); avatarEvent(false); showTalk(false); status.textContent = 'Selesai.'; };
