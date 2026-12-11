@@ -35,7 +35,7 @@
 <body>
   <main>
     <h1>Preview Host VTuber AI</h1>
-    <p class="hint">Tes jawaban AI secara lokal. Belum membaca komentar TikTok dan belum mengirim suara ke LIVE Studio.</p>
+    <p class="hint">Host AI untuk komentar TikTok LIVE. Suara keluar dari browser ini dan perlu ditangkap sebagai audio speaker di LIVE Studio.</p>
     <div class="stage"><div class="avatar"><img id="idle" src="diam.png" alt="VTuber diam"><img id="talk" src="bicara.png" alt="VTuber berbicara" hidden></div></div>
     <label for="game">Fakta game (ubah jika kamu memakai game lain)</label>
     <textarea id="game">Country Push. Penonton mengetik indonesia atau malaysia untuk memilih tim. Like dan gift memicu event bus sesuai aturan yang ditampilkan di game. Jangan menyebut angka atau efek gift yang belum diberikan.</textarea>
@@ -53,6 +53,7 @@
       <button id="disconnect">Putuskan</button>
       <p id="liveStatus" role="status">Belum terhubung.</p>
       <label><input type="checkbox" id="auto"> Jawab komentar otomatis (maksimal satu jawaban setiap 15 detik; pesan pilih tim dilewati)</label>
+      <label><input type="checkbox" id="idleChat"> Sapa penonton saat chat sepi (sekitar 2 menit sekali)</label>
       <div id="messages"></div>
     </section>
   </main>
@@ -64,7 +65,12 @@
     const button = document.getElementById('ask');
     const liveStatus = document.getElementById('liveStatus');
     const messages = document.getElementById('messages');
+    const idleChat = document.getElementById('idleChat');
     let lastAuto = 0;
+    let lastActivity = Date.now();
+    let liveConnected = false;
+    let speaking = false;
+    let idleTurn = 0;
     let mouthTimer;
     function avatarEvent(speaking) {
       fetch('/api/avatar', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({speaking}) }).catch(() => {});
@@ -78,11 +84,12 @@
       utterance.rate = 1.03;
       const voice = speechSynthesis.getVoices().find(v => v.lang.toLowerCase().startsWith('id'));
       if (voice) utterance.voice = voice;
-      utterance.onstart = () => { status.textContent = 'Sedang berbicara…'; avatarEvent(true); showTalk(true); mouthTimer = setInterval(() => showTalk(talk.hidden), 170); };
-      utterance.onend = utterance.onerror = () => { clearInterval(mouthTimer); avatarEvent(false); showTalk(false); status.textContent = 'Selesai.'; };
+      utterance.onstart = () => { speaking = true; status.textContent = 'Sedang berbicara…'; avatarEvent(true); showTalk(true); mouthTimer = setInterval(() => showTalk(talk.hidden), 170); };
+      utterance.onend = utterance.onerror = () => { speaking = false; lastActivity = Date.now(); clearInterval(mouthTimer); avatarEvent(false); showTalk(false); status.textContent = 'Selesai.'; };
       speechSynthesis.speak(utterance);
     }
-    button.addEventListener('click', async () => {
+    async function answerComment(viewer, comment, idlePrompt = false) {
+      const activityAtStart = lastActivity;
       button.disabled = true;
       speechSynthesis.cancel();
       clearInterval(mouthTimer);
@@ -93,16 +100,18 @@
       try {
         const response = await fetch('/api/reply', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ game: document.getElementById('game').value, viewer: document.getElementById('viewer').value, comment: document.getElementById('comment').value })
+          body: JSON.stringify({ game: document.getElementById('game').value, viewer, comment, idle: idlePrompt })
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Tidak bisa menghubungi AI.');
+        if (idlePrompt && lastActivity !== activityAtStart) return;
         answer.textContent = data.answer;
         status.textContent = `AI menjawab dalam ${data.seconds || '?'} detik.`;
         speak(data.answer);
       } catch (err) { status.textContent = `Gagal: ${err.message}`; }
       finally { button.disabled = false; }
-    });
+    }
+    button.addEventListener('click', () => answerComment(document.getElementById('viewer').value, document.getElementById('comment').value));
     for (const img of [idle, talk]) img.addEventListener('error', () => { status.textContent = 'Gambar tidak ditemukan. Masukkan diam.png dan bicara.png ke folder yang sama dengan start-host.bat.'; });
     async function liveAction(endpoint, payload) {
       liveStatus.textContent = 'Memproses koneksi…';
@@ -110,16 +119,25 @@
         const response = await fetch(endpoint, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload) });
         const data = await response.json();
         liveStatus.textContent = data.message || data.error || 'Tidak ada respons.';
+        if (response.ok) {
+          liveConnected = endpoint.endsWith('/connect');
+          lastActivity = Date.now();
+        }
       } catch (err) { liveStatus.textContent = `Gagal: ${err.message}`; }
     }
     document.getElementById('connect').addEventListener('click', () => liveAction('/api/live/connect', { username:document.getElementById('username').value }));
     document.getElementById('disconnect').addEventListener('click', () => liveAction('/api/live/disconnect', {}));
-    fetch('/api/live/status').then(r => r.json()).then(s => { if (s.username) liveStatus.textContent = `Terhubung ke LIVE @${s.username}.`; }).catch(() => {});
+    fetch('/api/live/status').then(r => r.json()).then(s => { if (s.username) { liveConnected = true; liveStatus.textContent = `Terhubung ke LIVE @${s.username}.`; } }).catch(() => {});
     const events = new EventSource('/api/events');
     events.onmessage = ({data}) => {
       const event = JSON.parse(data);
-      if (event.type === 'status') { liveStatus.textContent = event.message; return; }
+      if (event.type === 'status') {
+        liveStatus.textContent = event.message;
+        if (event.message.includes('terputus') || event.message.includes('dihentikan')) liveConnected = false;
+        return;
+      }
       if (event.type !== 'chat') return;
+      lastActivity = Date.now();
       const row = document.createElement('div');
       row.className = 'message';
       const text = document.createElement('span');
@@ -142,6 +160,17 @@
       }
     };
     events.onerror = () => { liveStatus.textContent = 'Koneksi lokal terputus. Periksa jendela start-host.bat.'; };
+    const idlePrompts = [
+      'Sapa penonton yang baru datang dan ajak memilih tim atau ikut bermain, tanpa mengaku ada komentar baru.',
+      'Ajak penonton memberi semangat pada tim pilihan mereka dengan kalimat santai, tanpa menyebut skor.',
+      'Jelaskan singkat cara ikut bermain berdasarkan fakta game dan undang penonton untuk ngobrol.'
+    ];
+    setInterval(() => {
+      if (!liveConnected || !document.getElementById('auto').checked || !idleChat.checked || button.disabled || speaking) return;
+      if (Date.now() - lastActivity < 120000) return;
+      lastActivity = Date.now();
+      answerComment('penonton', idlePrompts[idleTurn++ % idlePrompts.length], true);
+    }, 10000);
   </script>
 </body>
 </html>
