@@ -109,26 +109,41 @@ async function connectLive(req, res) {
     let sdk;
     try { sdk = await import('tiktok-live-connector'); }
     catch { return send(res, 500, { error: 'Konektor belum terpasang. Jalankan setup.bat sekali dahulu.' }); }
-    const { TikTokLiveConnection, WebcastEvent, ControlEvent } = sdk;
+    const { TikTokLiveConnection } = sdk;
     const connection = new TikTokLiveConnection(username, { processInitialData: false });
     liveConnection = connection;
-    connection.on(WebcastEvent.CHAT, data => {
+    let chatCount = 0;
+    let websocketMessages = 0;
+    connection.on('websocketConnected', () => {
+      console.log('TikTok: sambungan WebSocket terbuka.');
+    });
+    connection.on('websocketData', () => {
+      websocketMessages++;
+      if (websocketMessages === 1) console.log('TikTok: data WebSocket pertama diterima.');
+    });
+    connection.on('chat', data => {
       if (liveConnection !== connection) return;
+      chatCount++;
+      console.log(`TikTok: event chat diterima (${chatCount}).`);
       const viewer = String(data.user?.uniqueId || data.user?.nickname || 'penonton').slice(0, 40);
       const comment = String(data.comment || '').slice(0, 300);
       if (comment) emit({ type: 'chat', viewer, comment });
+      else console.log('TikTok: event chat kosong; kolom tersedia:', Object.keys(data || {}).join(', '));
     });
-    connection.on(ControlEvent.DISCONNECTED, () => {
+    connection.on('disconnected', () => {
       if (liveConnection === connection) {
         liveConnection = null;
         liveUsername = '';
+        console.log('TikTok: sambungan terputus.');
         emit({ type: 'status', message: 'Koneksi TikTok terputus. Klik Hubungkan lagi.' });
       }
     });
-    connection.on(ControlEvent.ERROR, err => {
+    connection.on('error', err => {
       console.error('TikTok:', err?.message || err);
+      if (liveConnection === connection) emit({ type: 'status', message: `Konektor TikTok melaporkan masalah: ${err?.message || 'lihat jendela server'}` });
     });
-    await connection.connect();
+    const state = await connection.connect();
+    console.log(`TikTok: terhubung ke room ${state?.roomId || '(ID tidak tersedia)'}. Menunggu event chat.`);
     liveUsername = username;
     emit({ type: 'status', message: `Terhubung ke LIVE @${username}.` });
     send(res, 200, { message: `Terhubung ke LIVE @${username}.` });
