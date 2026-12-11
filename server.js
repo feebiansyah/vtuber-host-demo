@@ -11,6 +11,8 @@ let busy = false;
 let liveConnection = null;
 let liveUsername = '';
 const listeners = new Set();
+const viewerHistory = new Map();
+const recentAnswers = [];
 
 function emit(event) {
   const line = `data: ${JSON.stringify(event)}\n\n`;
@@ -48,12 +50,18 @@ async function reply(req, res) {
     const game = String(input.game || '').trim().slice(0, 800);
     const idle = input.idle === true;
     if (!comment || !game) return send(res, 400, { error: 'Isi komentar dan keterangan game dahulu.' });
+    const historyKey = viewer.toLowerCase();
+    const earlier = (viewerHistory.get(historyKey) || []).filter(item => Date.now() - item.at < 20 * 60 * 1000);
+    const context = earlier.map(item => `Penonton: ${item.comment}\nHost: ${item.answer}`).join('\n');
     const system = [
-      'Kamu host VTuber perempuan dewasa yang ramah dan santai dalam live game TikTok.',
-      'Jawab penonton dalam bahasa Indonesia yang alami, maksimal 22 kata dan hanya satu kalimat.',
-      'Tulis hanya ucapan host: tanpa emoji, petunjuk panggung, daftar, atau tanda kutip.',
+      'Kamu host VTuber perempuan dewasa yang sedang live game, hangat, spontan, sedikit jahil, seperti ngobrol langsung dengan teman.',
+      'Tanggapi isi komentar secara spesifik, bukan kalimat template. Boleh bereaksi dulu lalu menjawab. Variasikan panjang dan pembuka kalimat.',
+      'Gunakan bahasa Indonesia sehari-hari, satu atau dua kalimat pendek, sekitar 8 sampai 30 kata. Boleh bertanya balik sesekali jika memang nyambung.',
+      'Sesekali boleh tertawa kecil dengan kata hehe bila situasinya lucu; jangan memaksa tawa di setiap balasan atau terus mengulang nama penonton.',
+      'Tulis hanya ucapan yang akan dibacakan: tanpa emoji, petunjuk panggung, daftar, atau tanda kutip.',
       'Gunakan hanya huruf Latin dan bahasa Indonesia. Jangan sisipkan terjemahan atau aksara bahasa lain.',
-      'Pakai nama penonton bila cocok. Jangan menyalin pertanyaan mentah.',
+      'Pakai nama penonton bila cocok. Jangan menyalin pertanyaan mentah atau mengulang persis jawaban sebelumnya.',
+      'Contoh arah gaya, jangan disalin: untuk ajakan main bareng, tanggapi dengan hangat lalu ajak memilih tim; untuk pertanyaan tentang game, sebut nama game dan cara ikut dengan santai.',
       'Fakta game di bawah ini adalah satu-satunya sumber tentang mekanik game.',
       'Jangan mengarang efek gift, skor, atau cara bermain yang tidak disebut.',
       'Kalau faktanya kurang, katakan belum tahu dengan singkat dan ajak menonton.',
@@ -74,12 +82,12 @@ async function reply(req, res) {
             stream: false,
             think: false,
             keep_alive: '15m',
-            options: { num_ctx: 2048, num_predict: 70, temperature: attempt ? 0.2 : 0.4 },
+            options: { num_ctx: 2048, num_predict: 100, temperature: attempt ? 0.35 : 0.7 },
             messages: [
               { role: 'system', content: system },
               { role: 'user', content: idle
-                ? `Buat satu ucapan host untuk menghidupkan LIVE tanpa mengaku menanggapi komentar. Tema: ${comment}${attempt ? ' Hanya satu kalimat bahasa Indonesia dengan huruf Latin.' : ''}`
-                : `Penonton ${viewer} menulis: ${comment}\nBalas sebagai host sekarang.${attempt ? ' Hanya satu kalimat bahasa Indonesia dengan huruf Latin.' : ''}` }
+                ? `Buat ucapan pendek untuk menghidupkan LIVE tanpa mengaku menanggapi komentar. Tema: ${comment}\nBeberapa ucapan host terakhir yang tidak boleh diulang: ${recentAnswers.slice(-3).join(' | ')}${attempt ? '\nTulis ulang hanya dalam bahasa Indonesia dengan huruf Latin.' : ''}`
+                : `${context ? `Obrolan sebelumnya dengan penonton ini:\n${context}\n` : ''}Beberapa ucapan host terakhir yang tidak boleh diulang: ${recentAnswers.slice(-3).join(' | ')}\nPenonton bernama ${viewer} menulis: ${comment}\nBalas secara natural sebagai host sekarang.${attempt ? ' Tulis ulang hanya dalam bahasa Indonesia dengan huruf Latin.' : ''}` }
             ]
           }),
           signal: controller.signal
@@ -94,6 +102,13 @@ async function reply(req, res) {
       ? candidate
       : idle ? 'Yuk, ikut main bareng aku dan tulis pilihanmu di chat!'
         : `Hai ${viewer.replace(/[^\p{Script=Latin}\p{Number} ._-]/gu, '').slice(0, 25) || 'kak'}, selamat datang di live, yuk ikutan seru-seruan di sini!`;
+    recentAnswers.push(answer);
+    if (recentAnswers.length > 8) recentAnswers.shift();
+    if (!idle) {
+      viewerHistory.delete(historyKey);
+      viewerHistory.set(historyKey, [...earlier.slice(-2), { comment, answer, at: Date.now() }]);
+      if (viewerHistory.size > 50) viewerHistory.delete(viewerHistory.keys().next().value);
+    }
     send(res, 200, { answer, seconds: Math.round((data.total_duration || 0) / 1e8) / 10 });
   } catch (err) {
     const message = err.cause?.code === 'ECONNREFUSED'
