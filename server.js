@@ -126,7 +126,11 @@ async function connectLive(req, res) {
       chatCount++;
       console.log(`TikTok: event chat diterima (${chatCount}).`);
       const viewer = String(data.user?.uniqueId || data.user?.nickname || 'penonton').slice(0, 40);
-      const comment = String(data.comment || '').slice(0, 300);
+      // TikTok payloads may provide chat text as `content` instead of `comment`.
+      const text = (typeof data.comment === 'string' && data.comment)
+        || (typeof data.content === 'string' && data.content)
+        || '';
+      const comment = text.slice(0, 300);
       if (comment) emit({ type: 'chat', viewer, comment });
       else console.log('TikTok: event chat kosong; kolom tersedia:', Object.keys(data || {}).join(', '));
     });
