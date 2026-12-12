@@ -55,6 +55,7 @@
       <button id="markRight" type="button" disabled>Tandai skor Malaysia</button>
       <button id="readScores" type="button" disabled>Baca skor sekarang</button>
       <label><input id="autoScores" type="checkbox" checked> Baca otomatis setiap 8 detik</label>
+      <label><input id="scoreReactions" type="checkbox"> Host komentari perubahan skor saat LIVE</label>
       <p class="hint" id="screenStatus" role="status">Belum memilih jendela game.</p>
       <div id="screenPreview" class="screen-preview" hidden>
         <video id="screenVideo" autoplay muted playsinline></video>
@@ -139,8 +140,17 @@
     let candidateScore = null;
     let candidateCount = 0;
     let verifiedScore = null;
+    let lastVerifiedScore = null;
+    let pendingScoreReaction = null;
+    let lastScoreReactionAt = 0;
     function activeScores() { return verifiedScore && Date.now() - verifiedScore.at < 45000 ? verifiedScore : null; }
-    function resetScores() { candidateScore = null; candidateCount = 0; verifiedScore = null; }
+    function resetScores() {
+      candidateScore = null;
+      candidateCount = 0;
+      verifiedScore = null;
+      lastVerifiedScore = null;
+      pendingScoreReaction = null;
+    }
     function updateScoreButtons() {
       const active = Boolean(screenStream);
       document.getElementById('stopGame').disabled = !active;
@@ -269,6 +279,13 @@
         candidateCount = key === candidateScore ? candidateCount + 1 : 1;
         candidateScore = key;
         verifiedScore = candidateCount >= 2 ? { indonesia:data.left.score, malaysia:data.right.score, at:Date.now() } : null;
+        if (verifiedScore) {
+          if (lastVerifiedScore && (lastVerifiedScore.indonesia !== verifiedScore.indonesia || lastVerifiedScore.malaysia !== verifiedScore.malaysia) &&
+              liveConnected && document.getElementById('scoreReactions').checked) {
+            pendingScoreReaction = { before:lastVerifiedScore, after:verifiedScore, at:Date.now() };
+          }
+          lastVerifiedScore = verifiedScore;
+        }
         screenStatus.textContent = `Terbaca Indonesia ${data.left.score}, Malaysia ${data.right.score}. ${candidateCount >= 2 ? 'Sudah terverifikasi; host boleh memakai skor ini.' : 'Menunggu satu pembacaan sama lagi.'}`;
       } catch (err) { resetScores(); if (stream === screenStream) screenStatus.textContent = err.message; }
       finally { readingScore = false; updateScoreButtons(); }
@@ -426,7 +443,7 @@
         speechSynthesis.speak(utterance);
       }).finally(finishTalking);
     }
-    async function answerComment(viewer, comment, idlePrompt = false) {
+    async function answerComment(viewer, comment, idlePrompt = false, gameEvent = false) {
       const activityAtStart = lastActivity;
       button.disabled = true;
       if (!idlePrompt) lastAnswered = null;
@@ -436,7 +453,7 @@
       try {
         const response = await fetch('/api/reply', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ game: document.getElementById('game').value, persona: personaInput.value, hostName: hostNameInput.value, model: modelSelect.value, viewer, comment, idle: idlePrompt, examples, scores:activeScores() })
+          body: JSON.stringify({ game: document.getElementById('game').value, persona: personaInput.value, hostName: hostNameInput.value, model: modelSelect.value, viewer, comment, idle: idlePrompt, event:gameEvent, examples, scores:activeScores() })
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Tidak bisa menghubungi AI.');
@@ -449,6 +466,18 @@
       finally { button.disabled = false; }
     }
     button.addEventListener('click', () => answerComment(document.getElementById('viewer').value, document.getElementById('comment').value));
+    function reactToScoreChange() {
+      if (!pendingScoreReaction) return;
+      if (Date.now() - pendingScoreReaction.at > 40000) { pendingScoreReaction = null; return; }
+      if (!liveConnected || !document.getElementById('scoreReactions').checked || !activeScores()) { pendingScoreReaction = null; return; }
+      if (button.disabled || speaking || Date.now() - lastActivity < 8000 || Date.now() - lastScoreReactionAt < 30000) return;
+      const { before, after } = pendingScoreReaction;
+      pendingScoreReaction = null;
+      lastScoreReactionAt = Date.now();
+      const change = `Indonesia ${before.indonesia} menjadi ${after.indonesia}; Malaysia ${before.malaysia} menjadi ${after.malaysia}.`;
+      answerComment('penonton', change, true, true);
+    }
+    setInterval(reactToScoreChange, 3000);
     for (const img of [idle, talk]) img.addEventListener('error', () => { status.textContent = 'Gambar tidak ditemukan. Masukkan diam.png dan bicara.png ke folder yang sama dengan start-host.bat.'; });
     async function liveAction(endpoint, payload) {
       liveStatus.textContent = 'Memproses koneksi…';
@@ -458,6 +487,7 @@
         liveStatus.textContent = data.message || data.error || 'Tidak ada respons.';
         if (response.ok) {
           liveConnected = endpoint.endsWith('/connect');
+          if (!liveConnected) pendingScoreReaction = null;
           lastActivity = Date.now();
         }
       } catch (err) { liveStatus.textContent = `Gagal: ${err.message}`; }
@@ -470,7 +500,7 @@
       const event = JSON.parse(data);
       if (event.type === 'status') {
         liveStatus.textContent = event.message;
-        if (event.message.includes('terputus') || event.message.includes('dihentikan')) liveConnected = false;
+        if (event.message.includes('terputus') || event.message.includes('dihentikan')) { liveConnected = false; pendingScoreReaction = null; }
         return;
       }
       if (event.type !== 'chat') return;
@@ -503,7 +533,7 @@
       'Jelaskan singkat cara ikut bermain berdasarkan fakta game dan undang penonton untuk ngobrol.'
     ];
     setInterval(() => {
-      if (!liveConnected || !document.getElementById('auto').checked || !idleChat.checked || button.disabled || speaking) return;
+      if (!liveConnected || !document.getElementById('auto').checked || !idleChat.checked || pendingScoreReaction || button.disabled || speaking) return;
       if (Date.now() - lastActivity < 120000) return;
       lastActivity = Date.now();
       answerComment('penonton', idlePrompts[idleTurn++ % idlePrompts.length], true);
