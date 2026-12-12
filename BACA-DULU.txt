@@ -39,6 +39,9 @@ MEMBACA SKOR COUNTRY PUSH (OPSIONAL)
 3. Pembacaan otomatis berjalan tiap 8 detik. Setelah hasil sama dua kali,
    host boleh memakai skor itu saat bicara tentang game. Jika angka tak
    terbaca, ulangi penandaan area. Berhenti melihat memutus tangkapan.
+   Saat LIVE, centang Host komentari perubahan skor untuk reaksi otomatis.
+   Host hanya berbicara jika kedua angka sudah terbaca jelas dua kali;
+   skor awal 0-0 tidak memicu reaksi. Ada jeda agar suara tidak bertumpuk.
 4. Jendela game jangan diminimalkan. Pembaca skor perlu internet sekali
    untuk mengunduh data OCR bahasa Inggris; gambar area skor diproses lokal.
    Jika mengganti game atau tata letak, tandai ulang kedua area skor.
