@@ -81,22 +81,33 @@ PREVIEW HOST VTUBER AI (tes lokal)
    atas sumber game. Suara diucapkan dari Chrome, jadi Desktop Audio di
    LIVE Studio harus menangkap suara komputer.
 
-MEMBACA SKOR COUNTRY PUSH (OPSIONAL)
+MEMBACA HUD COUNTRY PUSH (OPSIONAL)
 
 1. Di panel Chrome klik Pilih jendela game, lalu pilih jendela game Asure.
    Ini berbeda dari sumber Window Capture di TikTok LIVE Studio; keduanya
    menangkap jendela game yang sama. Jangan pilih jendela LIVE Studio.
-2. Klik Tandai skor Indonesia dan tarik kotak kecil tepat pada ANGKA skor
-   di kiri, tanpa ikut memasukkan ikon atau tulisan lain. Ulangi untuk
-   Tandai skor Malaysia di kanan. Klik Baca skor sekarang.
+2. Klik Tandai Wins Indonesia dan tarik kotak kecil tepat pada ANGKA Wins
+   di kotak merah bagian atas, tanpa ikon atau tulisan. Ulangi untuk
+   Tandai Wins Malaysia pada kotak biru atas. Jangan tandai angka mobil
+   pendorong di bar bawah. Klik Baca skor sekarang.
 3. Pembacaan otomatis berjalan tiap 8 detik. Setelah hasil sama dua kali,
-   host boleh memakai skor itu saat bicara tentang game. Jika angka tak
-   terbaca, ulangi penandaan area. Berhenti melihat memutus tangkapan.
-   Klik Bacakan skor sekarang untuk langsung mendengar host menyebut angka
+   host boleh memakai angka Wins itu saat bicara tentang game. Aplikasi juga
+   mencoba membaca angka mobil pendorong di kiri/kanan dan posisi penanda VS
+   dari bar merah-biru secara otomatis berdasarkan letak skor yang kamu
+   tandai. Jika area game bergeser, angka tambahan bisa gagal; host hanya
+   akan memakai hasil yang terbaca sama dua kali. Angka meter tidak dipakai
+   karena artinya belum dipastikan. Jika laptop terasa berat, hilangkan
+   centang Baca mobil pendorong dan arah dorongan; pembaca Wins tetap jalan.
+   Jika angka Wins tak terbaca, ulangi penandaan area. Berhenti melihat
+   memutus tangkapan.
+   Klik Bacakan kondisi sekarang untuk mendengar angka dan arah dorongan
    yang terverifikasi, bahkan sebelum memulai LIVE.
-   Saat LIVE, centang Host komentari perubahan skor untuk reaksi otomatis.
-   Host hanya berbicara jika kedua angka sudah terbaca jelas dua kali;
-   skor awal 0-0 tidak memicu reaksi. Ada jeda agar suara tidak bertumpuk.
+   Saat LIVE, centang Host komentari perubahan skor dan arah dorongan untuk
+   reaksi otomatis. Host mengutamakan perubahan Wins; bar VS hanya memicu
+   komentar jika arah dorongan yang terverifikasi berpindah ke satu tim.
+   Setiap jenis informasi harus terbaca konsisten dua kali sebelum dipakai;
+   kegagalan membaca Wins tidak menghalangi pembacaan bar VS. Skor awal 0-0
+   tidak memicu reaksi. Ada jeda agar suara tidak bertumpuk.
 4. Jendela game jangan diminimalkan. Pembaca skor perlu internet sekali
    untuk mengunduh data OCR bahasa Inggris; gambar area skor diproses lokal.
    Jika mengganti game atau tata letak, tandai ulang kedua area skor.

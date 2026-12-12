@@ -55,16 +55,17 @@
     <button id="previewHappy" type="button">Coba ekspresi senang</button>
     <button id="previewSurprised" type="button">Coba ekspresi kaget</button>
     <section class="screen">
-      <h2>Lihat skor dari jendela game</h2>
-      <p class="hint">Klik Pilih jendela game, lalu pilih jendela Asure yang sama seperti sumber di LIVE Studio. Tarik kotak kecil tepat di angka skor merah dan biru. Jangan pilih jendela LIVE Studio.</p>
+      <h2>Lihat pertandingan dari jendela game</h2>
+      <p class="hint">Klik Pilih jendela game, lalu pilih jendela Asure yang sama seperti sumber di LIVE Studio. Tarik kotak kecil tepat di angka Wins pada kotak Indonesia dan Malaysia di bagian atas, bukan angka mobil di bawahnya. Jangan pilih jendela LIVE Studio.</p>
       <button id="pickGame" type="button">Pilih jendela game</button>
       <button id="stopGame" type="button" disabled>Berhenti melihat</button>
-      <button id="markLeft" type="button" disabled>Tandai skor Indonesia</button>
-      <button id="markRight" type="button" disabled>Tandai skor Malaysia</button>
+      <button id="markLeft" type="button" disabled>Tandai Wins Indonesia</button>
+      <button id="markRight" type="button" disabled>Tandai Wins Malaysia</button>
       <button id="readScores" type="button" disabled>Baca skor sekarang</button>
-      <button id="sayScores" type="button" disabled>Bacakan skor sekarang</button>
+      <button id="sayScores" type="button" disabled>Bacakan kondisi sekarang</button>
       <label><input id="autoScores" type="checkbox" checked> Baca otomatis setiap 8 detik</label>
-      <label><input id="scoreReactions" type="checkbox"> Host komentari perubahan skor saat LIVE</label>
+      <label><input id="extraHud" type="checkbox" checked> Baca mobil pendorong dan arah dorongan Country Push (matikan jika terasa berat)</label>
+      <label><input id="scoreReactions" type="checkbox"> Host komentari perubahan skor dan arah dorongan saat LIVE</label>
       <p class="hint" id="screenStatus" role="status">Belum memilih jendela game.</p>
       <div id="screenPreview" class="screen-preview" hidden>
         <video id="screenVideo" autoplay muted playsinline></video>
@@ -149,6 +150,7 @@
       <div id="messages"></div>
     </section>
   </main>
+  <script src="/hud-reader.js"></script>
   <script>
     const idle = document.getElementById('idle');
     const talk = document.getElementById('talk');
@@ -180,14 +182,36 @@
     let verifiedScore = null;
     let lastVerifiedScore = null;
     let pendingScoreReaction = null;
+    let candidateCars = null;
+    let carReads = 0;
+    let verifiedCars = null;
+    let candidateBar = null;
+    let barReads = 0;
+    let verifiedBar = null;
+    let lastVerifiedBar = null;
+    let pendingBarReaction = null;
     let lastScoreReactionAt = 0;
     function activeScores() { return verifiedScore && Date.now() - verifiedScore.at < 45000 ? verifiedScore : null; }
+    function activeScene() {
+      const bar = verifiedBar && Date.now() - verifiedBar.at < 45000 ? verifiedBar : null;
+      const cars = verifiedCars && Date.now() - verifiedCars.at < 45000 ? verifiedCars : null;
+      return bar || cars ? { leader:bar?.leader || null, carsIndonesia:cars?.indonesia ?? null, carsMalaysia:cars?.malaysia ?? null,
+        at:Math.min(bar?.at || Date.now(), cars?.at || Date.now()) } : null;
+    }
     function resetScores() {
       candidateScore = null;
       candidateCount = 0;
       verifiedScore = null;
       lastVerifiedScore = null;
       pendingScoreReaction = null;
+      candidateCars = null;
+      carReads = 0;
+      verifiedCars = null;
+      candidateBar = null;
+      barReads = 0;
+      verifiedBar = null;
+      lastVerifiedBar = null;
+      pendingBarReaction = null;
     }
     function updateScoreButtons() {
       const active = Boolean(screenStream);
@@ -195,7 +219,7 @@
       document.getElementById('markLeft').disabled = !active;
       document.getElementById('markRight').disabled = !active;
       document.getElementById('readScores').disabled = !active || !scoreAreas.left || !scoreAreas.right || readingScore;
-      document.getElementById('sayScores').disabled = !activeScores() || readingScore;
+      document.getElementById('sayScores').disabled = (!activeScores() && !activeScene()) || readingScore;
     }
     function stopGameCapture() {
       if (screenStream) screenStream.getTracks().forEach(track => track.stop());
@@ -238,7 +262,7 @@
         screenCanvas.width = screenVideo.videoWidth;
         screenCanvas.height = screenVideo.videoHeight;
         screenPreview.hidden = false;
-        screenStatus.textContent = 'Jendela terbuka. Klik Tandai skor Indonesia, lalu tarik kotak pada angka skor merah. Ulangi untuk Malaysia.';
+        screenStatus.textContent = 'Jendela terbuka. Tandai angka Wins Indonesia di kotak merah atas, lalu Wins Malaysia di kotak biru atas.';
         updateScoreButtons();
       } catch (err) { screenStatus.textContent = `Gagal memilih jendela: ${err.message}`; }
     });
@@ -248,7 +272,7 @@
         selectingScore = side;
         tentativeArea = null;
         drawScoreAreas();
-        screenStatus.textContent = `Tarik kotak di angka skor ${side === 'left' ? 'Indonesia (merah)' : 'Malaysia (biru)'}.`;
+        screenStatus.textContent = `Tarik kotak tepat pada angka Wins ${side === 'left' ? 'Indonesia (merah)' : 'Malaysia (biru)'} di bagian atas.`;
       });
     }
     function canvasPoint(event) {
@@ -276,7 +300,7 @@
       tentativeArea = null;
       if (area.w < 8 || area.h < 8 || area.w > screenCanvas.width * 0.18 || area.h > screenCanvas.height * 0.13) {
         drawScoreAreas();
-        screenStatus.textContent = 'Kotak harus kecil, hanya mengelilingi angka skor (misalnya angka 0), tanpa kotak tim, ikon, atau langit. Coba tarik lagi.';
+        screenStatus.textContent = 'Kotak harus kecil, hanya mengelilingi angka Wins (misalnya angka 0), tanpa kotak tim, ikon, atau langit. Coba tarik lagi.';
         return;
       }
       scoreAreas[selectingScore] = area;
@@ -284,7 +308,7 @@
       drawScoreAreas();
       resetScores();
       updateScoreButtons();
-      screenStatus.textContent = scoreAreas.left && scoreAreas.right ? 'Dua angka skor sudah ditandai. Klik Baca skor sekarang.' : 'Area pertama tersimpan. Tandai angka skor tim lainnya.';
+      screenStatus.textContent = scoreAreas.left && scoreAreas.right ? 'Dua angka Wins sudah ditandai. Klik Baca skor sekarang.' : 'Area pertama tersimpan. Tandai angka Wins tim lainnya.';
     });
     function scoreImage(area, gray = false) {
       const canvas = document.createElement('canvas');
@@ -296,6 +320,26 @@
       ctx.drawImage(screenVideo,area.x,area.y,area.w,area.h,0,0,canvas.width,canvas.height);
       return gray ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', 0.78);
     }
+    function hudCenters() {
+      return (scoreAreas.left.y + scoreAreas.left.h / 2 + scoreAreas.right.y + scoreAreas.right.h / 2) / 2;
+    }
+    function carAreas() {
+      const w = screenVideo.videoWidth, h = screenVideo.videoHeight;
+      const y = Math.round(hudCenters() + h * 0.053);
+      const boxH = Math.round(h * 0.044);
+      return { left:{ x:Math.round(w * 0.052), y, w:Math.round(w * 0.048), h:boxH },
+        right:{ x:Math.round(w * 0.895), y, w:Math.round(w * 0.055), h:boxH } };
+    }
+    function currentBar() {
+      const w = screenVideo.videoWidth, h = screenVideo.videoHeight;
+      const y = Math.round(hudCenters() + h * 0.082);
+      if (y < 5 || y + 5 >= h) return null;
+      const canvas = document.createElement('canvas');
+      canvas.width = w; canvas.height = 11;
+      const ctx = canvas.getContext('2d', { willReadFrequently:true });
+      ctx.drawImage(screenVideo, 0, y - 5, w, 11, 0, 0, w, 11);
+      return readHudBar(ctx.getImageData(0, 0, w, 11).data, w, 11);
+    }
     async function readGameScores() {
       if (readingScore || !screenStream || !scoreAreas.left || !scoreAreas.right || !screenVideo.videoWidth) return;
       readingScore = true;
@@ -303,35 +347,63 @@
       const stream = screenStream;
       screenStatus.textContent = 'Sedang membaca dua angka skor…';
       try {
+        const countryPush = document.getElementById('extraHud').checked && /country\s*push/i.test(document.getElementById('game').value);
+        const bar = countryPush ? currentBar() : null;
+        const cars = countryPush ? carAreas() : null;
         const response = await fetch('/api/game/score', { method:'POST',headers:{'Content-Type':'application/json'},
           body:JSON.stringify({left:scoreImage(scoreAreas.left),right:scoreImage(scoreAreas.right),
-            leftGray:scoreImage(scoreAreas.left,true),rightGray:scoreImage(scoreAreas.right,true)}) });
+            leftGray:scoreImage(scoreAreas.left,true),rightGray:scoreImage(scoreAreas.right,true),
+            ...(cars ? { countLeft:scoreImage(cars.left),countRight:scoreImage(cars.right),
+              countLeftGray:scoreImage(cars.left,true),countRightGray:scoreImage(cars.right,true) } : {})}) });
         const data = await response.json();
         if (stream !== screenStream) return;
         if (!response.ok) throw new Error(data.error || 'Pembaca skor gagal.');
-        if (data.left.score === null || data.right.score === null) {
-          resetScores();
-          screenStatus.textContent = `Angka belum jelas (kiri: ${data.left.raw || '-'}, kanan: ${data.right.raw || '-'}). Tandai ulang kotak tepat pada angka skor.`;
-          return;
-        }
-        const key = `${data.left.score}:${data.right.score}`;
-        candidateCount = key === candidateScore ? candidateCount + 1 : 1;
-        candidateScore = key;
-        verifiedScore = candidateCount >= 2 ? { indonesia:data.left.score, malaysia:data.right.score, at:Date.now() } : null;
-        if (verifiedScore) {
-          if (lastVerifiedScore && (lastVerifiedScore.indonesia !== verifiedScore.indonesia || lastVerifiedScore.malaysia !== verifiedScore.malaysia) &&
-              liveConnected && document.getElementById('scoreReactions').checked) {
-            pendingScoreReaction = { before:lastVerifiedScore, after:verifiedScore, at:Date.now() };
+        const winsReadable = Number.isInteger(data.left.score) && Number.isInteger(data.right.score);
+        if (winsReadable) {
+          const key = `${data.left.score}:${data.right.score}`;
+          candidateCount = key === candidateScore ? candidateCount + 1 : 1;
+          candidateScore = key;
+          verifiedScore = candidateCount >= 2 ? { indonesia:data.left.score, malaysia:data.right.score, at:Date.now() } : null;
+          if (verifiedScore) {
+            if (lastVerifiedScore && (lastVerifiedScore.indonesia !== verifiedScore.indonesia || lastVerifiedScore.malaysia !== verifiedScore.malaysia) &&
+                liveConnected && document.getElementById('scoreReactions').checked) {
+              pendingScoreReaction = { before:lastVerifiedScore, after:verifiedScore, at:Date.now() };
+            }
+            lastVerifiedScore = verifiedScore;
           }
-          lastVerifiedScore = verifiedScore;
-        }
-        screenStatus.textContent = `Terbaca Indonesia ${data.left.score}, Malaysia ${data.right.score}. ${candidateCount >= 2 ? 'Sudah terverifikasi; host boleh memakai skor ini.' : 'Menunggu satu pembacaan sama lagi.'}`;
+        } else { candidateScore = null; candidateCount = 0; verifiedScore = null; lastVerifiedScore = null; pendingScoreReaction = null; }
+        if (Number.isInteger(data.countLeft?.score) && Number.isInteger(data.countRight?.score)) {
+          const carKey = `${data.countLeft.score}:${data.countRight.score}`;
+          carReads = carKey === candidateCars ? carReads + 1 : 1;
+          candidateCars = carKey;
+          verifiedCars = carReads >= 2 ? { indonesia:data.countLeft.score, malaysia:data.countRight.score, at:Date.now() } : null;
+        } else { candidateCars = null; carReads = 0; verifiedCars = null; }
+        if (bar) {
+          barReads = bar.leader === candidateBar ? barReads + 1 : 1;
+          candidateBar = bar.leader;
+          verifiedBar = barReads >= 2 ? { ...bar, at:Date.now() } : null;
+          if (verifiedBar) {
+            if (lastVerifiedBar && lastVerifiedBar.leader !== verifiedBar.leader && verifiedBar.leader !== 'imbang' &&
+                liveConnected && document.getElementById('scoreReactions').checked && !pendingScoreReaction)
+              pendingBarReaction = { from:lastVerifiedBar.leader, to:verifiedBar.leader, at:Date.now() };
+            lastVerifiedBar = verifiedBar;
+          }
+        } else { candidateBar = null; barReads = 0; verifiedBar = null; }
+        const barText = countryPush ? verifiedBar
+          ? ` Dorongan ${verifiedBar.leader === 'imbang' ? 'masih seimbang' : `${verifiedBar.leader === 'indonesia' ? 'Indonesia' : 'Malaysia'} unggul`}.`
+          : ' Penanda VS belum terbaca.' : '';
+        const carText = verifiedCars ? ` Mobil pendorong ${verifiedCars.indonesia}-${verifiedCars.malaysia}.` : '';
+        const winsText = winsReadable
+          ? `Terbaca Wins Indonesia ${data.left.score}, Malaysia ${data.right.score}. ${candidateCount >= 2 ? 'Terverifikasi.' : 'Menunggu satu pembacaan sama lagi.'}`
+          : 'Angka Wins belum jelas. Tandai ulang kotak angka Wins di bagian atas.';
+        screenStatus.textContent = `${winsText}${barText}${carText}`;
       } catch (err) { resetScores(); if (stream === screenStream) screenStatus.textContent = err.message; }
       finally { readingScore = false; updateScoreButtons(); }
     }
     document.getElementById('readScores').addEventListener('click', readGameScores);
     setInterval(() => { if (document.getElementById('autoScores').checked) readGameScores(); },8000);
     document.getElementById('game').addEventListener('input', resetScores);
+    document.getElementById('extraHud').addEventListener('change', resetScores);
     let lastAnswered = null;
     let examples;
     try { examples = JSON.parse(localStorage.getItem('vtuberExamples') || '[]'); }
@@ -535,7 +607,7 @@
       try {
         const response = await fetch('/api/reply', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ game: document.getElementById('game').value, persona: personaInput.value, hostName: hostNameInput.value, model: modelSelect.value, viewer, comment, idle: idlePrompt, event:gameEvent, examples, scores:activeScores() })
+          body: JSON.stringify({ game: document.getElementById('game').value, persona: personaInput.value, hostName: hostNameInput.value, model: modelSelect.value, viewer, comment, idle: idlePrompt, event:gameEvent, examples, scores:activeScores(), scene:activeScene() })
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Tidak bisa menghubungi AI.');
@@ -682,35 +754,52 @@
     } });
     document.getElementById('sayScores').addEventListener('click', async () => {
       const scores = activeScores();
-      if (!scores) {
-        screenStatus.textContent = 'Tunggu hingga kedua angka terverifikasi, lalu coba lagi.';
+      const scene = activeScene();
+      if (!scores && !scene) {
+        screenStatus.textContent = 'Tunggu hingga angka Wins atau indikator game terverifikasi, lalu coba lagi.';
         updateScoreButtons();
         return;
       }
       if (button.disabled || speaking) { screenStatus.textContent = 'Host masih berbicara atau menjawab komentar. Tunggu sebentar.'; return; }
-      const { indonesia, malaysia } = scores;
-      const line = indonesia === malaysia
-        ? `Sekarang Indonesia ${indonesia}, Malaysia ${malaysia}. Masih imbang nih, siapa yang bakal unggul duluan?`
-        : indonesia > malaysia
-          ? `Indonesia unggul ${indonesia} lawan ${malaysia} dari Malaysia. Malaysia bisa nyusul nggak nih?`
-          : `Malaysia unggul ${malaysia} lawan ${indonesia} dari Indonesia. Indonesia masih bisa ngejar nih!`;
+      const line = scores ? scores.indonesia === scores.malaysia
+        ? `Angka Wins Indonesia ${scores.indonesia}, Malaysia ${scores.malaysia}. Masih imbang nih.`
+        : scores.indonesia > scores.malaysia
+          ? `Angka Wins Indonesia ${scores.indonesia}, Malaysia ${scores.malaysia}. Indonesia unggul kemenangan.`
+          : `Angka Wins Malaysia ${scores.malaysia}, Indonesia ${scores.indonesia}. Malaysia unggul kemenangan.` : '';
+      const cars = scene?.carsIndonesia != null && scene?.carsMalaysia != null
+        ? ` Mobil pendorong Indonesia ${scene.carsIndonesia}, Malaysia ${scene.carsMalaysia}.` : '';
+      const push = scene?.leader === 'imbang' ? ' Dorongan kedua tim masih seimbang.'
+        : scene?.leader ? ` Dorongan ${scene.leader === 'indonesia' ? 'Indonesia' : 'Malaysia'} sedang unggul.` : '';
       pendingScoreReaction = null;
       lastScoreReactionAt = Date.now();
       button.disabled = true;
-      answer.textContent = line;
-      try { await speak(line); }
+      const description = (line + cars + push).trim();
+      answer.textContent = description;
+      try { await speak(description); }
       catch (err) { status.textContent = `Gagal membacakan skor: ${err.message}`; }
       finally { button.disabled = false; updateScoreButtons(); }
     });
     function reactToScoreChange() {
-      if (!pendingScoreReaction) return;
-      if (Date.now() - pendingScoreReaction.at > 40000) { pendingScoreReaction = null; return; }
-      if (!liveConnected || !document.getElementById('scoreReactions').checked || !activeScores()) { pendingScoreReaction = null; return; }
+      if (pendingScoreReaction && Date.now() - pendingScoreReaction.at > 40000) pendingScoreReaction = null;
+      if (pendingBarReaction && Date.now() - pendingBarReaction.at > 40000) pendingBarReaction = null;
+      if (!pendingScoreReaction && !pendingBarReaction) return;
+      if (!liveConnected || !document.getElementById('scoreReactions').checked ||
+          (pendingScoreReaction && !activeScores()) || (pendingBarReaction && !activeScene()?.leader)) {
+        pendingScoreReaction = null; pendingBarReaction = null; return;
+      }
       if (button.disabled || speaking || reactionQueue.length || Date.now() - lastActivity < 8000 || Date.now() - lastScoreReactionAt < 30000) return;
-      const { before, after } = pendingScoreReaction;
-      pendingScoreReaction = null;
+      let change;
+      if (pendingScoreReaction) {
+        const { before, after } = pendingScoreReaction;
+        change = `Angka Wins Indonesia ${before.indonesia} menjadi ${after.indonesia}; Malaysia ${before.malaysia} menjadi ${after.malaysia}.`;
+        pendingScoreReaction = null;
+        pendingBarReaction = null;
+      } else {
+        const { to } = pendingBarReaction;
+        change = `Penanda VS pada bar bergerak ke sisi ${to === 'indonesia' ? 'Malaysia, sehingga dorongan Indonesia unggul' : 'Indonesia, sehingga dorongan Malaysia unggul'}. Belum tentu ada pemenang ronde.`;
+        pendingBarReaction = null;
+      }
       lastScoreReactionAt = Date.now();
-      const change = `Indonesia ${before.indonesia} menjadi ${after.indonesia}; Malaysia ${before.malaysia} menjadi ${after.malaysia}.`;
       answerComment('penonton', change, true, true);
     }
     setInterval(reactToScoreChange, 3000);
