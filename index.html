@@ -15,7 +15,10 @@
     .avatar { position: relative; width: min(78%, 360px); height: 96%; transform-origin: bottom center; animation: breathe 3.2s ease-in-out infinite; }
     .avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: bottom; }
     .avatar img[hidden] { display: none; }
+    .avatar[data-mood="excited"] { animation: excited 1.15s ease-in-out infinite; }
+    .avatar[data-mood="hype"] { animation: excited .7s ease-in-out infinite; }
     @keyframes breathe { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-4px) scale(1.008); } }
+    @keyframes excited { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-9px) scale(1.018); } }
     label { display: block; font-size: 14px; margin: 12px 0 6px; }
     input, textarea { width: 100%; border: 1px solid #6f6487; border-radius: 9px; padding: 10px; font: inherit; color: white; background: #28283b; }
     textarea { min-height: 65px; resize: vertical; }
@@ -39,6 +42,9 @@
     .screen-preview[hidden], .screen-preview video[hidden] { display:none; }
     .screen-preview video { display:block; width:100%; height:auto; }
     .screen-preview canvas { position:absolute; inset:0; width:100%; height:100%; cursor:crosshair; }
+    .react-settings { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+    .react-settings input { width:100%; }
+    @media(max-width:600px) { .react-settings { grid-template-columns:1fr; } }
   </style>
 </head>
 <body>
@@ -111,7 +117,13 @@
       <p id="liveStatus" role="status">Belum terhubung.</p>
       <label><input type="checkbox" id="auto"> Jawab komentar otomatis (maksimal satu jawaban setiap 15 detik; pesan pilih tim dilewati)</label>
       <label><input type="checkbox" id="autoGifts"> Ucapkan terima kasih saat ada gift (maksimal sekali setiap 20 detik)</label>
-      <p class="hint">Host hanya menanggapi gift dari LIVE yang sedang terhubung. Ucapan menunggu hingga host selesai berbicara.</p>
+      <label><input type="checkbox" id="autoLikes"> Ucapkan terima kasih saat satu penonton mencapai target like</label>
+      <div class="react-settings">
+        <label for="mediumGift">Gift seru mulai total koin<input id="mediumGift" type="number" min="2" max="999999" value="10"></label>
+        <label for="bigGift">Gift heboh mulai total koin<input id="bigGift" type="number" min="3" max="999999" value="100"></label>
+        <label for="likeGoal">Target like per penonton<input id="likeGoal" type="number" min="10" max="1000" value="50"></label>
+      </div>
+      <p class="hint">Ambang gift dihitung dari harga per gift × jumlah gift dalam satu kiriman. Gift di bawah 10 koin disapa santai, mulai 10 lebih antusias, mulai 100 heboh; ubah angkanya di atas. Bila harga tidak tersedia, host tidak menyebut koin. Like dihitung dari event yang diterima per penonton dalam satu rangkaian (jeda maksimal 90 detik).</p>
       <label><input type="checkbox" id="idleChat"> Sapa penonton saat chat sepi (sekitar 2 menit sekali)</label>
       <div id="messages"></div>
     </section>
@@ -379,14 +391,17 @@
     let lastActivity = Date.now();
     let liveConnected = false;
     let speaking = false;
-    const giftQueue = [];
-    let lastGiftAt = 0;
+    const reactionQueue = [];
+    const viewerLikes = new Map();
+    let lastReactionAt = 0;
+    let lastChatAt = 0;
+    let currentMood = 'normal';
     let idleTurn = 0;
     let mouthTimer;
     let currentAudio;
     let currentSoundUrl;
     function avatarEvent(speaking) {
-      fetch('/api/avatar', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({speaking}) }).catch(() => {});
+      fetch('/api/avatar', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({speaking, mood:speaking ? currentMood : 'normal'}) }).catch(() => {});
     }
     function showTalk(on) { idle.hidden = on; talk.hidden = !on; }
     function stopSound() {
@@ -397,11 +412,13 @@
       speaking = false;
       showTalk(false);
       avatarEvent(false);
+      document.querySelector('.avatar').dataset.mood = 'normal';
     }
     function startTalking() {
       speaking = true;
       status.textContent = 'Sedang berbicara…';
       avatarEvent(true);
+      document.querySelector('.avatar').dataset.mood = currentMood;
       showTalk(true);
       mouthTimer = setInterval(() => showTalk(talk.hidden), 170);
     }
@@ -411,13 +428,15 @@
       clearInterval(mouthTimer);
       avatarEvent(false);
       showTalk(false);
+      document.querySelector('.avatar').dataset.mood = 'normal';
+      currentMood = 'normal';
       status.textContent = 'Selesai.';
     }
     async function speakEdge(text) {
       status.textContent = 'Membuat suara Gadis Neural…';
       const response = await fetch('/api/edge', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text })
+        body: JSON.stringify({ text, mood:currentMood })
       });
       if (!response.ok) {
         const data = await response.json();
@@ -433,13 +452,15 @@
         player.play().catch(reject);
       }).finally(() => { stopSound(); finishTalking(); });
     }
-    async function speak(text) {
+    async function speak(text, mood = 'normal') {
       stopSound();
+      currentMood = ['normal', 'excited', 'hype'].includes(mood) ? mood : 'normal';
       if (engine.value === 'edge') return speakEdge(text);
       if (!('speechSynthesis' in window)) { status.textContent = 'Suara tidak tersedia di browser ini.'; return; }
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = 'id-ID';
-      utterance.rate = 1.03;
+      utterance.rate = { normal:1.03, excited:1.09, hype:1.15 }[currentMood];
+      utterance.pitch = { normal:1, excited:1.04, hype:1.08 }[currentMood];
       const voice = speechSynthesis.getVoices().find(v => v.voiceURI === voiceSelect.value) || speechSynthesis.getVoices().find(v => /^id([-_]|$)/i.test(v.lang));
       if (voice) utterance.voice = voice;
       await new Promise((resolve, reject) => {
@@ -472,27 +493,68 @@
       finally { button.disabled = false; }
     }
     button.addEventListener('click', () => answerComment(document.getElementById('viewer').value, document.getElementById('comment').value));
-    function speakGiftIfReady() {
-      if (!giftQueue.length) return;
-      if (!liveConnected || !document.getElementById('autoGifts').checked) { giftQueue.length = 0; return; }
-      while (giftQueue.length && Date.now() - giftQueue[0].at > 60000) giftQueue.shift();
-      if (!giftQueue.length || button.disabled || speaking || Date.now() - lastActivity < 4000 || Date.now() - lastGiftAt < 20000) return;
-      const { viewer, giftName, count } = giftQueue.shift();
-      const who = String(viewer || 'kak').replace(/[^\p{Script=Latin}\p{Number} ._-]/gu, '').slice(0, 25) || 'kak';
-      const gift = String(giftName || 'hadiah').replace(/[^\p{Script=Latin}\p{Number} ._-]/gu, '').slice(0, 40) || 'hadiah';
-      const line = count > 1
-        ? `Wah, makasih ${who} buat ${count} ${gift}! Senang kamu ikut meramaikan live ini.`
-        : `Makasih banyak ${who} buat ${gift}! Senang kamu ikut meramaikan live ini.`;
-      lastGiftAt = Date.now();
+    const autoGifts = document.getElementById('autoGifts');
+    const autoLikes = document.getElementById('autoLikes');
+    const mediumGift = document.getElementById('mediumGift');
+    const bigGift = document.getElementById('bigGift');
+    const likeGoal = document.getElementById('likeGoal');
+    for (const input of [mediumGift, bigGift, likeGoal]) {
+      const saved = Number(localStorage.getItem(`vtuber-${input.id}`));
+      if (Number.isSafeInteger(saved) && saved >= Number(input.min) && saved <= Number(input.max)) input.value = saved;
+      input.addEventListener('change', () => {
+        const number = Math.min(Number(input.max), Math.max(Number(input.min), Math.floor(Number(input.value) || Number(input.defaultValue))));
+        input.value = number;
+        localStorage.setItem(`vtuber-${input.id}`, String(number));
+      });
+    }
+    function setting(input) {
+      return Math.min(Number(input.max), Math.max(Number(input.min), Math.floor(Number(input.value) || Number(input.defaultValue))));
+    }
+    function cleanName(value, fallback = 'kak') {
+      return String(value || fallback).replace(/[^\p{Script=Latin}\p{Number} ._-]/gu, '').trim().slice(0, 35) || fallback;
+    }
+    function enqueueReaction(event) {
+      const item = { ...event, at:Date.now() };
+      if (item.type === 'gift') {
+        const firstLike = reactionQueue.findIndex(entry => entry.type === 'like');
+        if (firstLike < 0) reactionQueue.push(item);
+        else reactionQueue.splice(firstLike, 0, item);
+      } else reactionQueue.push(item);
+      if (reactionQueue.length > 8) reactionQueue.pop();
+    }
+    function reactionLine(item) {
+      const who = cleanName(item.viewer);
+      if (item.type === 'like') return { line:`Wah, makasih ${who}, sudah ${item.milestone} like! Semangatnya kerasa banget.`, mood:'excited' };
+      const gift = cleanName(item.giftName, 'hadiah');
+      const total = Number.isSafeInteger(item.totalCoins) && item.totalCoins > 0 ? item.totalCoins : null;
+      const high = Math.max(setting(bigGift), setting(mediumGift) + 1);
+      const countText = item.count > 1 ? `${item.count} ${gift}` : gift;
+      if (total >= high) return { line:`Wah, ${who}! ${countText}, total ${total} koin! Makasih banyak, kamu bikin aku kaget!`, mood:'hype' };
+      if (total >= setting(mediumGift)) return { line:`Wah, makasih banyak ${who} buat ${countText}${total ? `, total ${total} koin` : ''}! Seru banget!`, mood:'excited' };
+      return { line:`Makasih ya ${who} buat ${countText}! Senang kamu ikut meramaikan live.`, mood:'normal' };
+    }
+    function speakReactionIfReady() {
+      if (!liveConnected) { reactionQueue.length = 0; return; }
+      for (let i = reactionQueue.length - 1; i >= 0; i--) {
+        const item = reactionQueue[i];
+        if (Date.now() - item.at > 60000 || !(item.type === 'gift' ? autoGifts.checked : autoLikes.checked)) reactionQueue.splice(i, 1);
+      }
+      if (!reactionQueue.length || button.disabled || speaking || Date.now() - lastChatAt < 4000 || Date.now() - lastReactionAt < 20000) return;
+      const { line, mood } = reactionLine(reactionQueue.shift());
+      lastReactionAt = Date.now();
       button.disabled = true;
       answer.textContent = line;
-      speak(line).catch(err => { status.textContent = `Gagal mengucapkan terima kasih: ${err.message}`; })
+      speak(line, mood).catch(err => { status.textContent = `Gagal mengucapkan reaksi: ${err.message}`; })
         .finally(() => { button.disabled = false; });
     }
-    setInterval(speakGiftIfReady, 2000);
-    document.getElementById('autoGifts').addEventListener('change', event => {
-      if (!event.target.checked) giftQueue.length = 0;
-    });
+    setInterval(speakReactionIfReady, 2000);
+    autoGifts.addEventListener('change', () => { if (!autoGifts.checked) {
+      for (let i = reactionQueue.length - 1; i >= 0; i--) if (reactionQueue[i].type === 'gift') reactionQueue.splice(i, 1);
+    } });
+    autoLikes.addEventListener('change', () => { if (!autoLikes.checked) {
+      viewerLikes.clear();
+      for (let i = reactionQueue.length - 1; i >= 0; i--) if (reactionQueue[i].type === 'like') reactionQueue.splice(i, 1);
+    } });
     document.getElementById('sayScores').addEventListener('click', async () => {
       const scores = activeScores();
       if (!scores) {
@@ -519,7 +581,7 @@
       if (!pendingScoreReaction) return;
       if (Date.now() - pendingScoreReaction.at > 40000) { pendingScoreReaction = null; return; }
       if (!liveConnected || !document.getElementById('scoreReactions').checked || !activeScores()) { pendingScoreReaction = null; return; }
-      if (button.disabled || speaking || giftQueue.length || Date.now() - lastActivity < 8000 || Date.now() - lastScoreReactionAt < 30000) return;
+      if (button.disabled || speaking || reactionQueue.length || Date.now() - lastActivity < 8000 || Date.now() - lastScoreReactionAt < 30000) return;
       const { before, after } = pendingScoreReaction;
       pendingScoreReaction = null;
       lastScoreReactionAt = Date.now();
@@ -536,7 +598,7 @@
         liveStatus.textContent = data.message || data.error || 'Tidak ada respons.';
         if (response.ok) {
           liveConnected = endpoint.endsWith('/connect');
-          if (!liveConnected) { pendingScoreReaction = null; giftQueue.length = 0; }
+          if (!liveConnected) { pendingScoreReaction = null; reactionQueue.length = 0; viewerLikes.clear(); }
           lastActivity = Date.now();
         }
       } catch (err) { liveStatus.textContent = `Gagal: ${err.message}`; }
@@ -549,24 +611,46 @@
       const event = JSON.parse(data);
       if (event.type === 'status') {
         liveStatus.textContent = event.message;
-        if (event.message.includes('terputus') || event.message.includes('dihentikan')) { liveConnected = false; pendingScoreReaction = null; giftQueue.length = 0; }
+        if (event.message.includes('terputus') || event.message.includes('dihentikan')) { liveConnected = false; pendingScoreReaction = null; reactionQueue.length = 0; viewerLikes.clear(); }
         return;
       }
       if (event.type === 'gift') {
         lastActivity = Date.now();
         const row = document.createElement('div');
         row.className = 'message';
-        row.textContent = `Gift dari @${event.viewer}: ${event.count} ${event.giftName}`;
+        row.textContent = `Gift dari @${event.viewer}: ${event.count} ${event.giftName}${event.totalCoins ? ` (${event.totalCoins} koin)` : ' (harga belum tersedia)'}`;
         messages.prepend(row);
         while (messages.children.length > 12) messages.lastElementChild.remove();
-        if (document.getElementById('autoGifts').checked) {
-          giftQueue.push({ ...event, at:Date.now() });
-          if (giftQueue.length > 8) giftQueue.shift();
-        }
+        if (autoGifts.checked) enqueueReaction(event);
+        return;
+      }
+      if (event.type === 'like') {
+        lastActivity = Date.now();
+        if (!autoLikes.checked) return;
+        const viewer = String(event.viewer || '').trim();
+        if (!viewer || viewer === 'penonton') return;
+        const now = Date.now();
+        const prior = viewerLikes.get(viewer);
+        const count = prior && now - prior.at <= 90000 ? prior.count + event.count : event.count;
+        const goal = setting(likeGoal);
+        const milestone = Math.floor(count / goal) * goal;
+        viewerLikes.delete(viewer);
+        viewerLikes.set(viewer, { count, at:now });
+        if (viewerLikes.size > 100) viewerLikes.delete(viewerLikes.keys().next().value);
+        if (milestone >= goal && milestone > (prior && now - prior.at <= 90000 ? prior.milestone || 0 : 0)) {
+          viewerLikes.get(viewer).milestone = milestone;
+          const row = document.createElement('div');
+          row.className = 'message';
+          row.textContent = `@${viewer} mencapai ${milestone} like (event teramati)`;
+          messages.prepend(row);
+          while (messages.children.length > 12) messages.lastElementChild.remove();
+          enqueueReaction({ type:'like', viewer, milestone });
+        } else if (prior && now - prior.at <= 90000) viewerLikes.get(viewer).milestone = prior.milestone || 0;
         return;
       }
       if (event.type !== 'chat') return;
       lastActivity = Date.now();
+      lastChatAt = lastActivity;
       const row = document.createElement('div');
       row.className = 'message';
       const text = document.createElement('span');
@@ -583,7 +667,7 @@
       while (messages.children.length > 12) messages.lastElementChild.remove();
       const teamCommand = /^(indonesia|malaysia|1|2)$/i.test(event.comment.trim());
       const now = Date.now();
-      if (document.getElementById('auto').checked && !teamCommand && !giftQueue.length && !button.disabled && now - lastAuto >= 15000) {
+      if (document.getElementById('auto').checked && !teamCommand && !reactionQueue.length && !button.disabled && now - lastAuto >= 15000) {
         lastAuto = now;
         reply.click();
       }
@@ -595,7 +679,7 @@
       'Jelaskan singkat cara ikut bermain berdasarkan fakta game dan undang penonton untuk ngobrol.'
     ];
     setInterval(() => {
-      if (!liveConnected || !document.getElementById('auto').checked || !idleChat.checked || giftQueue.length || pendingScoreReaction || button.disabled || speaking) return;
+      if (!liveConnected || !document.getElementById('auto').checked || !idleChat.checked || reactionQueue.length || pendingScoreReaction || button.disabled || speaking) return;
       if (Date.now() - lastActivity < 120000) return;
       lastActivity = Date.now();
       answerComment('penonton', idlePrompts[idleTurn++ % idlePrompts.length], true);
