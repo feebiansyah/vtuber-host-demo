@@ -44,17 +44,8 @@
     <label for="engine">Mesin suara</label>
     <select id="engine" style="width:100%;border:1px solid #6f6487;border-radius:9px;padding:10px;font:inherit;color:white;background:#28283b">
       <option value="chrome">Suara browser (lama)</option>
-      <option value="laras">Laras dengan rekaman referensi</option>
+      <option value="edge">Gadis Neural — perempuan Indonesia (online)</option>
     </select>
-    <div id="larasSettings" hidden>
-      <label for="larasExe">Lokasi aplikasi Laras</label>
-      <input id="larasExe" placeholder="C:\Laras\laras-desktop.exe" autocomplete="off">
-      <label for="larasReference">Lokasi rekaman referensi</label>
-      <input id="larasReference" placeholder="C:\Laras\data\ref\suara.wav" autocomplete="off">
-      <label for="larasModels">Folder model Laras (opsional jika ada di samping aplikasi)</label>
-      <input id="larasModels" placeholder="C:\Laras\data\models" autocomplete="off">
-      <p class="hint">Isi lokasi file di laptopmu. Rekaman referensi tetap di laptop, tidak disalin ke GitHub.</p>
-    </div>
     <div id="browserSettings">
     <label for="voice">Suara host</label>
     <select id="voice" style="width:100%;border:1px solid #6f6487;border-radius:9px;padding:10px;font:inherit;color:white;background:#28283b"></select>
@@ -89,20 +80,12 @@
     const voiceSelect = document.getElementById('voice');
     const voiceHint = document.getElementById('voiceHint');
     const engine = document.getElementById('engine');
-    const larasExe = document.getElementById('larasExe');
-    const larasReference = document.getElementById('larasReference');
-    const larasModels = document.getElementById('larasModels');
-    engine.value = localStorage.getItem('vtuberEngine') || 'chrome';
-    for (const field of [larasExe, larasReference, larasModels]) {
-      field.value = localStorage.getItem(field.id) || '';
-      field.addEventListener('change', () => localStorage.setItem(field.id, field.value.trim()));
-    }
+    engine.value = localStorage.getItem('vtuberEngine') === 'chrome' ? 'chrome' : 'edge';
     function updateEngine() {
       localStorage.setItem('vtuberEngine', engine.value);
-      document.getElementById('larasSettings').hidden = engine.value !== 'laras';
-      document.getElementById('browserSettings').hidden = engine.value === 'laras';
-      voiceHint.textContent = engine.value === 'laras'
-        ? 'Laras membuat suara lokal dari rekaman referensimu. Klik Dengar contoh suara untuk mencoba.'
+      document.getElementById('browserSettings').hidden = engine.value === 'edge';
+      voiceHint.textContent = engine.value === 'edge'
+        ? 'Gadis Neural memakai internet dan tidak meniru rekaman referensi. Klik Dengar contoh suara untuk mencoba.'
         : voiceHint.textContent;
     }
     engine.addEventListener('change', () => {
@@ -178,16 +161,15 @@
       showTalk(false);
       status.textContent = 'Selesai.';
     }
-    async function speakLaras(text) {
-      if (!larasExe.value.trim() || !larasReference.value.trim()) throw new Error('Isi lokasi laras-desktop.exe dan rekaman referensi dahulu.');
-      status.textContent = 'Laras sedang membuat suara…';
-      const response = await fetch('/api/laras', {
+    async function speakEdge(text) {
+      status.textContent = 'Membuat suara Gadis Neural…';
+      const response = await fetch('/api/edge', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, executable: larasExe.value.trim(), reference: larasReference.value.trim(), models: larasModels.value.trim() })
+        body: JSON.stringify({ text })
       });
       if (!response.ok) {
         const data = await response.json();
-        throw new Error(data.error || 'Laras gagal membuat suara.');
+        throw new Error(data.error || 'Suara online gagal dibuat.');
       }
       currentSoundUrl = URL.createObjectURL(await response.blob());
       const player = new Audio(currentSoundUrl);
@@ -195,13 +177,13 @@
       await new Promise((resolve, reject) => {
         player.onplay = startTalking;
         player.onended = resolve;
-        player.onerror = () => reject(new Error('WAV Laras tidak bisa diputar.'));
+        player.onerror = () => reject(new Error('Audio tidak bisa diputar.'));
         player.play().catch(reject);
       }).finally(() => { stopSound(); finishTalking(); });
     }
     async function speak(text) {
       stopSound();
-      if (engine.value === 'laras') return speakLaras(text);
+      if (engine.value === 'edge') return speakEdge(text);
       if (!('speechSynthesis' in window)) { status.textContent = 'Suara tidak tersedia di browser ini.'; return; }
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = 'id-ID';
