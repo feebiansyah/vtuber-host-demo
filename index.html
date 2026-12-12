@@ -103,13 +103,15 @@
     </section>
     <section class="live">
       <h2>Komentar TikTok LIVE</h2>
-      <p class="hint">Hubungkan hanya saat akunmu sedang LIVE. Koneksi ini membaca komentar; tidak mengirim chat atau gift.</p>
+      <p class="hint">Hubungkan hanya saat akunmu sedang LIVE. Koneksi ini membaca komentar dan gift; tidak mengirim chat atau gift.</p>
       <label for="username">Username TikTok akun yang live (tanpa @)</label>
       <input id="username" placeholder="contoh: namaakunmu" autocomplete="off">
       <button id="connect">Hubungkan komentar</button>
       <button id="disconnect">Putuskan</button>
       <p id="liveStatus" role="status">Belum terhubung.</p>
       <label><input type="checkbox" id="auto"> Jawab komentar otomatis (maksimal satu jawaban setiap 15 detik; pesan pilih tim dilewati)</label>
+      <label><input type="checkbox" id="autoGifts"> Ucapkan terima kasih saat ada gift (maksimal sekali setiap 20 detik)</label>
+      <p class="hint">Host hanya menanggapi gift dari LIVE yang sedang terhubung. Ucapan menunggu hingga host selesai berbicara.</p>
       <label><input type="checkbox" id="idleChat"> Sapa penonton saat chat sepi (sekitar 2 menit sekali)</label>
       <div id="messages"></div>
     </section>
@@ -377,6 +379,8 @@
     let lastActivity = Date.now();
     let liveConnected = false;
     let speaking = false;
+    const giftQueue = [];
+    let lastGiftAt = 0;
     let idleTurn = 0;
     let mouthTimer;
     let currentAudio;
@@ -468,6 +472,27 @@
       finally { button.disabled = false; }
     }
     button.addEventListener('click', () => answerComment(document.getElementById('viewer').value, document.getElementById('comment').value));
+    function speakGiftIfReady() {
+      if (!giftQueue.length) return;
+      if (!liveConnected || !document.getElementById('autoGifts').checked) { giftQueue.length = 0; return; }
+      while (giftQueue.length && Date.now() - giftQueue[0].at > 60000) giftQueue.shift();
+      if (!giftQueue.length || button.disabled || speaking || Date.now() - lastActivity < 4000 || Date.now() - lastGiftAt < 20000) return;
+      const { viewer, giftName, count } = giftQueue.shift();
+      const who = String(viewer || 'kak').replace(/[^\p{Script=Latin}\p{Number} ._-]/gu, '').slice(0, 25) || 'kak';
+      const gift = String(giftName || 'hadiah').replace(/[^\p{Script=Latin}\p{Number} ._-]/gu, '').slice(0, 40) || 'hadiah';
+      const line = count > 1
+        ? `Wah, makasih ${who} buat ${count} ${gift}! Senang kamu ikut meramaikan live ini.`
+        : `Makasih banyak ${who} buat ${gift}! Senang kamu ikut meramaikan live ini.`;
+      lastGiftAt = Date.now();
+      button.disabled = true;
+      answer.textContent = line;
+      speak(line).catch(err => { status.textContent = `Gagal mengucapkan terima kasih: ${err.message}`; })
+        .finally(() => { button.disabled = false; });
+    }
+    setInterval(speakGiftIfReady, 2000);
+    document.getElementById('autoGifts').addEventListener('change', event => {
+      if (!event.target.checked) giftQueue.length = 0;
+    });
     document.getElementById('sayScores').addEventListener('click', async () => {
       const scores = activeScores();
       if (!scores) {
@@ -494,7 +519,7 @@
       if (!pendingScoreReaction) return;
       if (Date.now() - pendingScoreReaction.at > 40000) { pendingScoreReaction = null; return; }
       if (!liveConnected || !document.getElementById('scoreReactions').checked || !activeScores()) { pendingScoreReaction = null; return; }
-      if (button.disabled || speaking || Date.now() - lastActivity < 8000 || Date.now() - lastScoreReactionAt < 30000) return;
+      if (button.disabled || speaking || giftQueue.length || Date.now() - lastActivity < 8000 || Date.now() - lastScoreReactionAt < 30000) return;
       const { before, after } = pendingScoreReaction;
       pendingScoreReaction = null;
       lastScoreReactionAt = Date.now();
@@ -511,7 +536,7 @@
         liveStatus.textContent = data.message || data.error || 'Tidak ada respons.';
         if (response.ok) {
           liveConnected = endpoint.endsWith('/connect');
-          if (!liveConnected) pendingScoreReaction = null;
+          if (!liveConnected) { pendingScoreReaction = null; giftQueue.length = 0; }
           lastActivity = Date.now();
         }
       } catch (err) { liveStatus.textContent = `Gagal: ${err.message}`; }
@@ -524,7 +549,20 @@
       const event = JSON.parse(data);
       if (event.type === 'status') {
         liveStatus.textContent = event.message;
-        if (event.message.includes('terputus') || event.message.includes('dihentikan')) { liveConnected = false; pendingScoreReaction = null; }
+        if (event.message.includes('terputus') || event.message.includes('dihentikan')) { liveConnected = false; pendingScoreReaction = null; giftQueue.length = 0; }
+        return;
+      }
+      if (event.type === 'gift') {
+        lastActivity = Date.now();
+        const row = document.createElement('div');
+        row.className = 'message';
+        row.textContent = `Gift dari @${event.viewer}: ${event.count} ${event.giftName}`;
+        messages.prepend(row);
+        while (messages.children.length > 12) messages.lastElementChild.remove();
+        if (document.getElementById('autoGifts').checked) {
+          giftQueue.push({ ...event, at:Date.now() });
+          if (giftQueue.length > 8) giftQueue.shift();
+        }
         return;
       }
       if (event.type !== 'chat') return;
@@ -545,7 +583,7 @@
       while (messages.children.length > 12) messages.lastElementChild.remove();
       const teamCommand = /^(indonesia|malaysia|1|2)$/i.test(event.comment.trim());
       const now = Date.now();
-      if (document.getElementById('auto').checked && !teamCommand && !button.disabled && now - lastAuto >= 15000) {
+      if (document.getElementById('auto').checked && !teamCommand && !giftQueue.length && !button.disabled && now - lastAuto >= 15000) {
         lastAuto = now;
         reply.click();
       }
@@ -557,7 +595,7 @@
       'Jelaskan singkat cara ikut bermain berdasarkan fakta game dan undang penonton untuk ngobrol.'
     ];
     setInterval(() => {
-      if (!liveConnected || !document.getElementById('auto').checked || !idleChat.checked || pendingScoreReaction || button.disabled || speaking) return;
+      if (!liveConnected || !document.getElementById('auto').checked || !idleChat.checked || giftQueue.length || pendingScoreReaction || button.disabled || speaking) return;
       if (Date.now() - lastActivity < 120000) return;
       lastActivity = Date.now();
       answerComment('penonton', idlePrompts[idleTurn++ % idlePrompts.length], true);
