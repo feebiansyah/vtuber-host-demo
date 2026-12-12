@@ -75,10 +75,17 @@
     </section>
     <label for="game">Fakta game (ubah jika kamu memakai game lain)</label>
     <textarea id="game">Country Push. Penonton mengetik indonesia atau malaysia untuk memilih tim. Like dan gift memicu event bus sesuai aturan yang ditampilkan di game. Jangan menyebut angka atau efek gift yang belum diberikan.</textarea>
-    <label for="persona">Gaya host (boleh diubah)</label>
-    <textarea id="persona">Host VTuber perempuan dewasa yang ceria, santai, sedikit jahil, dan suka ngobrol. Bereaksi sesuai suasana komentar, tidak terus-menerus mengajak penonton memilih tim.</textarea>
+    <label for="persona">Sifat utama host</label>
+    <textarea id="persona" maxlength="450">Host VTuber perempuan dewasa yang ceria, santai, sedikit jahil, dan suka ngobrol. Bereaksi sesuai suasana komentar, tidak terus-menerus mengajak penonton memilih tim.</textarea>
     <label for="hostName">Nama host (opsional)</label><input id="hostName" maxlength="30" placeholder="Contoh: Mika" autocomplete="off">
-    <p class="hint">Kalau kosong, host akan menjawab belum punya nama saat ditanya.</p>
+    <label for="hostAge">Umur karakter (opsional, minimal 18)</label><input id="hostAge" type="number" min="18" max="99" placeholder="Contoh: 23">
+    <label for="hostBio">Identitas dan cerita karakter</label>
+    <textarea id="hostBio" maxlength="1000" placeholder="Contoh: Apa kegiatannya selain LIVE, apa yang dia suka dan tidak suka, serta hal pribadi yang boleh diceritakan kepada penonton."></textarea>
+    <label for="hostSpeech">Cara bicara sehari-hari</label>
+    <textarea id="hostSpeech" maxlength="500" placeholder="Contoh: Aku-kamu, santai seperti streamer Indonesia, kadang wkwk; tidak memakai bahasa baku atau slang yang dipaksakan."></textarea>
+    <label for="hostReactions">Kebiasaan dan respons saat digoda</label>
+    <textarea id="hostReactions" maxlength="500" placeholder="Contoh: Mudah tertawa kalau ada candaan; kalau penonton usil menegur dengan bercanda; jika serius menjadi lebih lembut."></textarea>
+    <p class="hint">Profil ini tersimpan di browser laptopmu dan dipakai untuk menyusun jawaban. Isi hanya cerita yang ingin diketahui penonton; AI tidak otomatis belajar dari chat.</p>
     <label for="model">Model otak host</label>
     <select id="model" style="width:100%;border:1px solid #6f6487;border-radius:9px;padding:10px;font:inherit;color:white;background:#28283b">
       <option value="qwen2.5:7b-instruct">Qwen 2.5 7B (yang sudah terpasang)</option>
@@ -168,6 +175,10 @@
     const modelSelect = document.getElementById('model');
     const personaInput = document.getElementById('persona');
     const hostNameInput = document.getElementById('hostName');
+    const hostAgeInput = document.getElementById('hostAge');
+    const hostBioInput = document.getElementById('hostBio');
+    const hostSpeechInput = document.getElementById('hostSpeech');
+    const hostReactionsInput = document.getElementById('hostReactions');
     const feedbackStatus = document.getElementById('feedbackStatus');
     const correction = document.getElementById('correction');
     const screenVideo = document.getElementById('screenVideo');
@@ -474,6 +485,10 @@
     modelSelect.value = localStorage.getItem('vtuberModel') || 'qwen2.5:7b-instruct';
     personaInput.value = localStorage.getItem('vtuberPersona') || personaInput.value;
     hostNameInput.value = localStorage.getItem('vtuberHostName') || '';
+    for (const [field, key] of [[hostAgeInput,'vtuberHostAge'],[hostBioInput,'vtuberHostBio'],[hostSpeechInput,'vtuberHostSpeech'],[hostReactionsInput,'vtuberHostReactions']]) {
+      field.value = localStorage.getItem(key) || '';
+      field.addEventListener('input', () => localStorage.setItem(key, field.value));
+    }
     modelSelect.addEventListener('change', () => localStorage.setItem('vtuberModel', modelSelect.value));
     personaInput.addEventListener('change', () => localStorage.setItem('vtuberPersona', personaInput.value));
     hostNameInput.addEventListener('input', () => localStorage.setItem('vtuberHostName', hostNameInput.value));
@@ -585,7 +600,7 @@
       lastHostSpokeAt = lastActivity;
       clearInterval(mouthTimer);
       avatarEvent(false);
-      if (currentMood === 'normal') resetExpression();
+      if (currentMood !== 'excited' && currentMood !== 'hype') resetExpression();
       else {
         showFace(currentMood === 'hype' ? surprisedClosed : happyClosed);
         expressionTimer = setTimeout(resetExpression, 1600);
@@ -625,13 +640,13 @@
     }
     async function speak(text, mood = 'normal') {
       stopSound();
-      currentMood = ['normal', 'excited', 'hype'].includes(mood) ? mood : 'normal';
+      currentMood = ['normal', 'excited', 'hype', 'soft', 'annoyed'].includes(mood) ? mood : 'normal';
       if (engine.value === 'edge') return speakEdge(text);
       if (!('speechSynthesis' in window)) { status.textContent = 'Suara tidak tersedia di browser ini.'; return; }
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = 'id-ID';
-      utterance.rate = { normal:1.03, excited:1.09, hype:1.15 }[currentMood];
-      utterance.pitch = { normal:1, excited:1.04, hype:1.08 }[currentMood];
+      utterance.rate = { normal:1.03, excited:1.09, hype:1.15, soft:0.94, annoyed:1.1 }[currentMood];
+      utterance.pitch = { normal:1, excited:1.04, hype:1.08, soft:0.98, annoyed:1.02 }[currentMood];
       const voice = speechSynthesis.getVoices().find(v => v.voiceURI === voiceSelect.value) || speechSynthesis.getVoices().find(v => /^id([-_]|$)/i.test(v.lang));
       if (voice) utterance.voice = voice;
       await new Promise((resolve, reject) => {
@@ -651,7 +666,9 @@
       try {
         const response = await fetch('/api/reply', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ game: document.getElementById('game').value, persona: personaInput.value, hostName: hostNameInput.value, model: modelSelect.value, viewer, comment, idle: idlePrompt, event:gameEvent, examples, scores:activeScores(), scene:activeScene() })
+          body: JSON.stringify({ game: document.getElementById('game').value, persona: personaInput.value, hostName: hostNameInput.value,
+            hostAge:hostAgeInput.value, hostBio:hostBioInput.value, hostSpeech:hostSpeechInput.value, hostReactions:hostReactionsInput.value,
+            model: modelSelect.value, viewer, comment, idle: idlePrompt, event:gameEvent, examples, scores:activeScores(), scene:activeScene() })
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Tidak bisa menghubungi AI.');

@@ -42,13 +42,13 @@
       if (event.type !== 'avatar') return;
       clearInterval(timer);
       clearTimeout(linger);
-      mood = ['normal', 'excited', 'hype'].includes(event.mood) ? event.mood : 'normal';
+      mood = ['normal', 'excited', 'hype', 'soft', 'annoyed'].includes(event.mood) ? event.mood : 'normal';
       avatar.dataset.mood = mood;
       if (event.speaking) {
         showTalk(true);
         let mouthOpen = true;
         timer = setInterval(() => { mouthOpen = !mouthOpen; showTalk(mouthOpen); }, 170);
-      } else if (mood === 'normal') reset();
+      } else if (mood !== 'excited' && mood !== 'hype') reset();
       else {
         showFace(mood === 'hype' ? surprisedClosed : happyClosed);
         linger = setTimeout(reset, 1600);
