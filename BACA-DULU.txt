@@ -52,6 +52,14 @@ PREVIEW HOST VTUBER AI (tes lokal)
    Jawab komentar otomatis tidak dicentang. Jika sedang menjawab komentar,
    menunggu reaksi gift/like/follow, atau membaca perubahan skor, topik
    spontan ditunda. Matikan centangnya jika host terlalu sering berbicara.
+   Topik spontan dapat menyambung obrolan nyata yang baru muncul di chat.
+   Aplikasi menyimpan maksimal 12 komentar pendek dalam RAM selama sesi LIVE;
+   tiap obrolan hanya dipakai sekali untuk topik spontan dan hanya dianggap
+   baru selama 5 menit. Pilihan tim serta teks yang tampak seperti tautan,
+   alamat email, atau nomor panjang tidak dipakai sebagai bahan topik.
+   Klik Lupakan obrolan sesi ini untuk menghapus konteks chat, riwayat jawaban,
+   dan konteks penonton saat itu. Ingatan juga hilang saat koneksi LIVE putus.
+   Ini bukan pelatihan ulang model dan tidak disimpan ke GitHub.
 9. Untuk menampilkan hanya karakter di TikTok LIVE Studio, tambahkan sumber
    Link/Web page beralamat http://127.0.0.1:8787/overlay dan letakkan di
    atas sumber game. Suara diucapkan dari Chrome, jadi Desktop Audio di
