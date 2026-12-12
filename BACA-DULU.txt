@@ -27,7 +27,11 @@ PREVIEW HOST VTUBER AI (tes lokal)
    Ucapkan terima kasih saat ada gift. Host menyebut nama gift dan jumlahnya.
    Ambang antusiasme dihitung dari harga satu gift x jumlah gift yang dikirim:
    awalnya mulai 10 koin lebih antusias dan mulai 100 koin heboh. Kamu bisa
-   mengubah kedua angka ini di panel. Jika harga tidak tersedia dari LIVE,
+   mengubah kedua angka ini di panel. Harga dari event LIVE digunakan jika
+   tersedia. Pengambilan katalog harga dari konektor membutuhkan paket
+   Business, jadi aplikasi tidak memintanya. Jika harga dari event kosong,
+   isi Harga gift manual di panel, satu baris misalnya "Nama gift = 5"
+   setelah memastikan harganya di TikTok. Jika harga tetap tidak diketahui,
    host menyapa santai tanpa menyebut angka koin. Gift beruntun diucapkan
    sekali setelah rangkaiannya selesai.
    Untuk like, centang Ucapkan terima kasih saat satu penonton mencapai target.
