@@ -43,6 +43,8 @@
     <textarea id="game">Country Push. Penonton mengetik indonesia atau malaysia untuk memilih tim. Like dan gift memicu event bus sesuai aturan yang ditampilkan di game. Jangan menyebut angka atau efek gift yang belum diberikan.</textarea>
     <label for="persona">Gaya host (boleh diubah)</label>
     <textarea id="persona">Host VTuber perempuan dewasa yang ceria, santai, sedikit jahil, dan suka ngobrol. Bereaksi sesuai suasana komentar, tidak terus-menerus mengajak penonton memilih tim.</textarea>
+    <label for="hostName">Nama host (opsional)</label><input id="hostName" maxlength="30" placeholder="Contoh: Mika" autocomplete="off">
+    <p class="hint">Kalau kosong, host akan menjawab belum punya nama saat ditanya.</p>
     <label for="model">Model otak host</label>
     <select id="model" style="width:100%;border:1px solid #6f6487;border-radius:9px;padding:10px;font:inherit;color:white;background:#28283b">
       <option value="qwen2.5:7b-instruct">Qwen 2.5 7B (yang sudah terpasang)</option>
@@ -99,6 +101,7 @@
     const idleChat = document.getElementById('idleChat');
     const modelSelect = document.getElementById('model');
     const personaInput = document.getElementById('persona');
+    const hostNameInput = document.getElementById('hostName');
     const feedbackStatus = document.getElementById('feedbackStatus');
     const correction = document.getElementById('correction');
     let lastAnswered = null;
@@ -127,8 +130,10 @@
     showExampleCount();
     modelSelect.value = localStorage.getItem('vtuberModel') || 'qwen2.5:7b-instruct';
     personaInput.value = localStorage.getItem('vtuberPersona') || personaInput.value;
+    hostNameInput.value = localStorage.getItem('vtuberHostName') || '';
     modelSelect.addEventListener('change', () => localStorage.setItem('vtuberModel', modelSelect.value));
     personaInput.addEventListener('change', () => localStorage.setItem('vtuberPersona', personaInput.value));
+    hostNameInput.addEventListener('input', () => localStorage.setItem('vtuberHostName', hostNameInput.value));
     const voiceSelect = document.getElementById('voice');
     const voiceHint = document.getElementById('voiceHint');
     const engine = document.getElementById('engine');
@@ -259,7 +264,7 @@
       try {
         const response = await fetch('/api/reply', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ game: document.getElementById('game').value, persona: personaInput.value, model: modelSelect.value, viewer, comment, idle: idlePrompt, examples })
+          body: JSON.stringify({ game: document.getElementById('game').value, persona: personaInput.value, hostName: hostNameInput.value, model: modelSelect.value, viewer, comment, idle: idlePrompt, examples })
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Tidak bisa menghubungi AI.');
