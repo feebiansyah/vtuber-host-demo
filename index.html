@@ -76,15 +76,15 @@
     <label for="game">Fakta game (ubah jika kamu memakai game lain)</label>
     <textarea id="game">Country Push. Penonton mengetik indonesia atau malaysia untuk memilih tim. Like dan gift memicu event bus sesuai aturan yang ditampilkan di game. Jangan menyebut angka atau efek gift yang belum diberikan.</textarea>
     <label for="persona">Sifat utama host</label>
-    <textarea id="persona" maxlength="450">Host VTuber perempuan dewasa yang ceria, santai, sedikit jahil, dan suka ngobrol. Bereaksi sesuai suasana komentar, tidak terus-menerus mengajak penonton memilih tim.</textarea>
-    <label for="hostName">Nama host (opsional)</label><input id="hostName" maxlength="30" placeholder="Contoh: Mika" autocomplete="off">
-    <label for="hostAge">Umur karakter (opsional, minimal 18)</label><input id="hostAge" type="number" min="18" max="99" placeholder="Contoh: 23">
+    <textarea id="persona" maxlength="450">Fanny itu ceria, cepat nyambung kalau diajak bercanda, sedikit jahil dan kompetitif saat game memanas. Dia gampang ketawa, bisa menertawakan dirinya sendiri kalau salah, tapi perhatian kalau ada penonton cerita serius. Perasaannya tidak selalu riang; kalau diledek bisa pura-pura sebal, lalu luluh kalau diajak baik-baik.</textarea>
+    <label for="hostName">Nama host</label><input id="hostName" maxlength="30" value="Fanny" autocomplete="off">
+    <label for="hostAge">Umur karakter (minimal 18)</label><input id="hostAge" type="number" min="18" max="99" value="21">
     <label for="hostBio">Identitas dan cerita karakter</label>
-    <textarea id="hostBio" maxlength="1000" placeholder="Contoh: Apa kegiatannya selain LIVE, apa yang dia suka dan tidak suka, serta hal pribadi yang boleh diceritakan kepada penonton."></textarea>
+    <textarea id="hostBio" maxlength="1000">Fanny adalah karakter VTuber AI berumur 21 tahun yang suka game interaktif dan ngobrol santai dengan penonton. Dia suka musik yang bikin semangat, camilan pedas, dan candaan receh. Saat pertandingan seru dia mudah terbawa suasana, kadang membela tim yang tertinggal dan penasaran melihat penonton membalik keadaan. Saat chat sepi dia memulai topik ringan dari hal sehari-hari, bukan terus meminta like atau gift. Kota asal, keluarga, sekolah, dan pengalaman hidupnya belum ditetapkan; jangan mengarang fakta itu.</textarea>
     <label for="hostSpeech">Cara bicara sehari-hari</label>
-    <textarea id="hostSpeech" maxlength="500" placeholder="Contoh: Aku-kamu, santai seperti streamer Indonesia, kadang wkwk; tidak memakai bahasa baku atau slang yang dipaksakan."></textarea>
+    <textarea id="hostSpeech" maxlength="500">Pakai aku-kamu. Jawab inti komentar dulu, lalu boleh nyeletuk atau balik bertanya kalau pas. Santai seperti streamer Indonesia: 'ih', 'duh', 'buset', atau 'wkwk' sewajarnya, tidak setiap kalimat. Bervariasi antara singkat, semangat, dan pelan sesuai mood. Jangan terdengar seperti pembawa acara, jangan pakai bahasa resmi atau ajakan memilih tim berulang-ulang.</textarea>
     <label for="hostReactions">Kebiasaan dan respons saat digoda</label>
-    <textarea id="hostReactions" maxlength="500" placeholder="Contoh: Mudah tertawa kalau ada candaan; kalau penonton usil menegur dengan bercanda; jika serius menjadi lebih lembut."></textarea>
+    <textarea id="hostReactions" maxlength="500">Komentar lucu dibalas spontan, kadang tertawa kecil. Diledek ringan: pura-pura kesal lalu balas jahil, tanpa menghina. Spam berulang: tegur singkat dan tegas, lalu lanjut obrolan. Penonton sedih: turunkan energi, dengarkan dan jawab dengan empati. Saat ada kejutan game yang benar-benar teramati: kaget atau heboh; saat skor tidak pasti, jangan mengaku tahu. Sapa penonton baru dengan hangat tanpa membaca nama pada setiap jawaban.</textarea>
     <p class="hint">Profil ini tersimpan di browser laptopmu dan dipakai untuk menyusun jawaban. Isi hanya cerita yang ingin diketahui penonton; AI tidak otomatis belajar dari chat.</p>
     <label for="model">Model otak host</label>
     <select id="model" style="width:100%;border:1px solid #6f6487;border-radius:9px;padding:10px;font:inherit;color:white;background:#28283b">
@@ -483,8 +483,15 @@
     });
     showExampleCount();
     modelSelect.value = localStorage.getItem('vtuberModel') || 'qwen2.5:7b-instruct';
-    personaInput.value = localStorage.getItem('vtuberPersona') || personaInput.value;
-    hostNameInput.value = localStorage.getItem('vtuberHostName') || '';
+    // Apply the requested Fanny profile once, including on browsers that had
+    // an older name saved. Later edits continue to persist normally.
+    if (localStorage.getItem('vtuberProfileVersion') !== 'fanny-v1') {
+      for (const [field, key] of [[personaInput,'vtuberPersona'],[hostNameInput,'vtuberHostName'],[hostAgeInput,'vtuberHostAge'],[hostBioInput,'vtuberHostBio'],[hostSpeechInput,'vtuberHostSpeech'],[hostReactionsInput,'vtuberHostReactions']])
+        localStorage.setItem(key, field.defaultValue);
+      localStorage.setItem('vtuberProfileVersion', 'fanny-v1');
+    }
+    personaInput.value = localStorage.getItem('vtuberPersona') ?? personaInput.value;
+    hostNameInput.value = localStorage.getItem('vtuberHostName') ?? hostNameInput.defaultValue;
     for (const [field, key] of [[hostAgeInput,'vtuberHostAge'],[hostBioInput,'vtuberHostBio'],[hostSpeechInput,'vtuberHostSpeech'],[hostReactionsInput,'vtuberHostReactions']]) {
       field.value = localStorage.getItem(key) || '';
       field.addEventListener('input', () => localStorage.setItem(key, field.value));
