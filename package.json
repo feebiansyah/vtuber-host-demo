@@ -4,6 +4,7 @@
   "private": true,
   "description": "Preview lokal VTuber AI dengan konektor baca komentar TikTok LIVE",
   "dependencies": {
+    "@andresaya/edge-tts": "^1.9.1",
     "tiktok-live-connector": "2.5.0"
   }
 }
