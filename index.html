@@ -54,6 +54,7 @@
       <button id="markLeft" type="button" disabled>Tandai skor Indonesia</button>
       <button id="markRight" type="button" disabled>Tandai skor Malaysia</button>
       <button id="readScores" type="button" disabled>Baca skor sekarang</button>
+      <button id="sayScores" type="button" disabled>Bacakan skor sekarang</button>
       <label><input id="autoScores" type="checkbox" checked> Baca otomatis setiap 8 detik</label>
       <label><input id="scoreReactions" type="checkbox"> Host komentari perubahan skor saat LIVE</label>
       <p class="hint" id="screenStatus" role="status">Belum memilih jendela game.</p>
@@ -157,6 +158,7 @@
       document.getElementById('markLeft').disabled = !active;
       document.getElementById('markRight').disabled = !active;
       document.getElementById('readScores').disabled = !active || !scoreAreas.left || !scoreAreas.right || readingScore;
+      document.getElementById('sayScores').disabled = !activeScores() || readingScore;
     }
     function stopGameCapture() {
       if (screenStream) screenStream.getTracks().forEach(track => track.stop());
@@ -466,6 +468,28 @@
       finally { button.disabled = false; }
     }
     button.addEventListener('click', () => answerComment(document.getElementById('viewer').value, document.getElementById('comment').value));
+    document.getElementById('sayScores').addEventListener('click', async () => {
+      const scores = activeScores();
+      if (!scores) {
+        screenStatus.textContent = 'Tunggu hingga kedua angka terverifikasi, lalu coba lagi.';
+        updateScoreButtons();
+        return;
+      }
+      if (button.disabled || speaking) { screenStatus.textContent = 'Host masih berbicara atau menjawab komentar. Tunggu sebentar.'; return; }
+      const { indonesia, malaysia } = scores;
+      const line = indonesia === malaysia
+        ? `Sekarang Indonesia ${indonesia}, Malaysia ${malaysia}. Masih imbang nih, siapa yang bakal unggul duluan?`
+        : indonesia > malaysia
+          ? `Indonesia unggul ${indonesia} lawan ${malaysia} dari Malaysia. Malaysia bisa nyusul nggak nih?`
+          : `Malaysia unggul ${malaysia} lawan ${indonesia} dari Indonesia. Indonesia masih bisa ngejar nih!`;
+      pendingScoreReaction = null;
+      lastScoreReactionAt = Date.now();
+      button.disabled = true;
+      answer.textContent = line;
+      try { await speak(line); }
+      catch (err) { status.textContent = `Gagal membacakan skor: ${err.message}`; }
+      finally { button.disabled = false; updateScoreButtons(); }
+    });
     function reactToScoreChange() {
       if (!pendingScoreReaction) return;
       if (Date.now() - pendingScoreReaction.at > 40000) { pendingScoreReaction = null; return; }
