@@ -105,7 +105,10 @@
         ? 'Laras membuat suara lokal dari rekaman referensimu. Klik Dengar contoh suara untuk mencoba.'
         : voiceHint.textContent;
     }
-    engine.addEventListener('change', updateEngine);
+    engine.addEventListener('change', () => {
+      updateEngine();
+      if (engine.value === 'chrome') loadVoices();
+    });
     updateEngine();
     const savedVoice = localStorage.getItem('vtuberVoice') || '';
     function loadVoices() {
