@@ -24,9 +24,18 @@ PREVIEW HOST VTUBER AI (tes lokal)
    Komentar muncul dalam daftar. Klik Jawab di samping komentar untuk
    mengetes. Centang Jawab otomatis hanya setelah tes berhasil.
    Jika ingin host berterima kasih saat menerima gift asli, centang
-   Ucapkan terima kasih saat ada gift. Event gift tampil dalam daftar;
-   gift beruntun diucapkan sekali setelah rangkaian selesai. Ada jeda
-   20 detik antarsapaan agar tidak menumpuk dengan jawaban chat.
+   Ucapkan terima kasih saat ada gift. Host menyebut nama gift dan jumlahnya.
+   Ambang antusiasme dihitung dari harga satu gift x jumlah gift yang dikirim:
+   awalnya mulai 10 koin lebih antusias dan mulai 100 koin heboh. Kamu bisa
+   mengubah kedua angka ini di panel. Jika harga tidak tersedia dari LIVE,
+   host menyapa santai tanpa menyebut angka koin. Gift beruntun diucapkan
+   sekali setelah rangkaiannya selesai.
+   Untuk like, centang Ucapkan terima kasih saat satu penonton mencapai target.
+   Target awal 50 like dari penonton yang sama dalam satu rangkaian; jeda
+   90 detik tanpa event like dari penonton itu memulai hitungan baru. Peristiwa
+   like dapat tidak terkirim seluruhnya oleh TikTok, jadi angka di panel
+   hanya berdasarkan event yang terbaca. Semua sapaan otomatis memiliki
+   jeda minimal 20 detik dan diabaikan jika antreannya sudah kedaluwarsa.
 9. Untuk menampilkan hanya karakter di TikTok LIVE Studio, tambahkan sumber
    Link/Web page beralamat http://127.0.0.1:8787/overlay dan letakkan di
    atas sumber game. Suara diucapkan dari Chrome, jadi Desktop Audio di
@@ -66,7 +75,7 @@ atau gagal sementara. Jika demikian, pilih suara browser sebagai cadangan.
 
 Konektor komentar memakai proyek GitHub TikTok-Live-Connector yang tidak
 resmi. Akun harus sedang LIVE untuk tersambung dan layanan bisa berubah.
-Program ini hanya membaca chat publik dan event gift, tidak login ke akun
+Program ini hanya membaca chat publik, event gift dan like, tidak login ke akun
 TikTok dan tidak mengirim pesan atau gift ke TikTok. Kontrol Chrome harus tetap terbuka
 agar AI dan suara bekerja. Tutup jendela hitam atau tekan Ctrl+C untuk
 menghentikan server. Teks komentar yang dipilih dikirim ke Ollama lokal,
