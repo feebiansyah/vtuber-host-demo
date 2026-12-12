@@ -24,14 +24,14 @@
     const surprised = document.getElementById('surprised');
     let timer;
     let linger;
-    let startedAt = 0;
     let mood = 'normal';
     function showFace(face) {
       for (const image of [idle, talk, happy, surprised]) image.hidden = image !== face;
     }
     function showTalk(on) {
-      if (mood === 'hype' && Date.now() - startedAt < 850) return showFace(surprised);
-      showFace(on ? talk : mood === 'normal' ? idle : happy);
+      if (mood === 'hype') return showFace(surprised);
+      if (mood === 'excited') return showFace(happy);
+      showFace(on ? talk : idle);
     }
     function reset() { mood = 'normal'; avatar.dataset.mood = mood; showFace(idle); }
     const events = new EventSource('/api/events');
@@ -43,9 +43,8 @@
       mood = ['normal', 'excited', 'hype'].includes(event.mood) ? event.mood : 'normal';
       avatar.dataset.mood = mood;
       if (event.speaking) {
-        startedAt = Date.now();
         showTalk(true);
-        timer = setInterval(() => showTalk(talk.hidden), 170);
+        if (mood === 'normal') timer = setInterval(() => showTalk(talk.hidden), 170);
       } else if (mood === 'normal') reset();
       else {
         showFace(mood === 'hype' ? surprised : happy);
