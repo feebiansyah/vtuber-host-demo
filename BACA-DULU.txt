@@ -23,6 +23,10 @@ PREVIEW HOST VTUBER AI (tes lokal)
 8. Ketika kamu sudah LIVE, isi username TikTok dan klik Hubungkan komentar.
    Komentar muncul dalam daftar. Klik Jawab di samping komentar untuk
    mengetes. Centang Jawab otomatis hanya setelah tes berhasil.
+   Jika ingin host berterima kasih saat menerima gift asli, centang
+   Ucapkan terima kasih saat ada gift. Event gift tampil dalam daftar;
+   gift beruntun diucapkan sekali setelah rangkaian selesai. Ada jeda
+   20 detik antarsapaan agar tidak menumpuk dengan jawaban chat.
 9. Untuk menampilkan hanya karakter di TikTok LIVE Studio, tambahkan sumber
    Link/Web page beralamat http://127.0.0.1:8787/overlay dan letakkan di
    atas sumber game. Suara diucapkan dari Chrome, jadi Desktop Audio di
@@ -62,8 +66,8 @@ atau gagal sementara. Jika demikian, pilih suara browser sebagai cadangan.
 
 Konektor komentar memakai proyek GitHub TikTok-Live-Connector yang tidak
 resmi. Akun harus sedang LIVE untuk tersambung dan layanan bisa berubah.
-Program ini hanya membaca chat publik, tidak login ke akun TikTok dan
-tidak mengirim pesan ke TikTok. Kontrol Chrome harus tetap terbuka
+Program ini hanya membaca chat publik dan event gift, tidak login ke akun
+TikTok dan tidak mengirim pesan atau gift ke TikTok. Kontrol Chrome harus tetap terbuka
 agar AI dan suara bekerja. Tutup jendela hitam atau tekan Ctrl+C untuk
 menghentikan server. Teks komentar yang dipilih dikirim ke Ollama lokal,
 bukan ke layanan AI cloud.
