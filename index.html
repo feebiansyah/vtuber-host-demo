@@ -118,6 +118,7 @@
       <label><input type="checkbox" id="auto"> Jawab komentar otomatis (maksimal satu jawaban setiap 15 detik; pesan pilih tim dilewati)</label>
       <label><input type="checkbox" id="autoGifts"> Ucapkan terima kasih saat ada gift (maksimal sekali setiap 20 detik)</label>
       <label><input type="checkbox" id="autoLikes"> Ucapkan terima kasih saat satu penonton mencapai target like</label>
+      <p id="likeProgress" class="hint" role="status">Belum ada event like yang terbaca dalam sesi ini.</p>
       <div class="react-settings">
         <label for="mediumGift">Gift seru mulai total koin<input id="mediumGift" type="number" min="2" max="999999" value="10"></label>
         <label for="bigGift">Gift heboh mulai total koin<input id="bigGift" type="number" min="3" max="999999" value="100"></label>
@@ -497,6 +498,7 @@
     button.addEventListener('click', () => answerComment(document.getElementById('viewer').value, document.getElementById('comment').value));
     const autoGifts = document.getElementById('autoGifts');
     const autoLikes = document.getElementById('autoLikes');
+    const likeProgress = document.getElementById('likeProgress');
     const mediumGift = document.getElementById('mediumGift');
     const bigGift = document.getElementById('bigGift');
     const likeGoal = document.getElementById('likeGoal');
@@ -614,7 +616,7 @@
         liveStatus.textContent = data.message || data.error || 'Tidak ada respons.';
         if (response.ok) {
           liveConnected = endpoint.endsWith('/connect');
-          if (!liveConnected) { pendingScoreReaction = null; reactionQueue.length = 0; viewerLikes.clear(); }
+          if (!liveConnected) { pendingScoreReaction = null; reactionQueue.length = 0; viewerLikes.clear(); likeProgress.textContent = 'Belum ada event like yang terbaca dalam sesi ini.'; }
           lastActivity = Date.now();
         }
       } catch (err) { liveStatus.textContent = `Gagal: ${err.message}`; }
@@ -627,7 +629,7 @@
       const event = JSON.parse(data);
       if (event.type === 'status') {
         liveStatus.textContent = event.message;
-        if (event.message.includes('terputus') || event.message.includes('dihentikan')) { liveConnected = false; pendingScoreReaction = null; reactionQueue.length = 0; viewerLikes.clear(); }
+        if (event.message.includes('terputus') || event.message.includes('dihentikan')) { liveConnected = false; pendingScoreReaction = null; reactionQueue.length = 0; viewerLikes.clear(); likeProgress.textContent = 'Belum ada event like yang terbaca dalam sesi ini.'; }
         return;
       }
       if (event.type === 'gift') {
@@ -645,14 +647,15 @@
       }
       if (event.type === 'like') {
         lastActivity = Date.now();
-        if (!autoLikes.checked) return;
+        if (!autoLikes.checked) { likeProgress.textContent = 'Event like masuk; centang reaksi like jika ingin host berterima kasih.'; return; }
         const viewer = String(event.viewer || '').trim();
-        if (!viewer || viewer === 'penonton') return;
+        if (!viewer || viewer === 'penonton') { likeProgress.textContent = 'Event like masuk, tetapi nama penonton tidak tersedia.'; return; }
         const now = Date.now();
         const prior = viewerLikes.get(viewer);
         const count = prior && now - prior.at <= 90000 ? prior.count + event.count : event.count;
         const goal = setting(likeGoal);
         const milestone = Math.floor(count / goal) * goal;
+        likeProgress.textContent = `@${viewer}: ${count} like terbaca dari target ${goal} dalam rangkaian ini.`;
         viewerLikes.delete(viewer);
         viewerLikes.set(viewer, { count, at:now });
         if (viewerLikes.size > 100) viewerLikes.delete(viewerLikes.keys().next().value);
