@@ -109,7 +109,7 @@
     </section>
     <section class="live">
       <h2>Komentar TikTok LIVE</h2>
-      <p class="hint">Hubungkan hanya saat akunmu sedang LIVE. Koneksi ini membaca komentar dan gift; tidak mengirim chat atau gift.</p>
+      <p class="hint">Hubungkan hanya saat akunmu sedang LIVE. Koneksi ini membaca komentar, gift, like, dan follow; tidak mengirim chat atau gift.</p>
       <label for="username">Username TikTok akun yang live (tanpa @)</label>
       <input id="username" placeholder="contoh: namaakunmu" autocomplete="off">
       <button id="connect">Hubungkan komentar</button>
@@ -118,6 +118,7 @@
       <label><input type="checkbox" id="auto"> Jawab komentar otomatis (maksimal satu jawaban setiap 15 detik; pesan pilih tim dilewati)</label>
       <label><input type="checkbox" id="autoGifts"> Ucapkan terima kasih saat ada gift (maksimal sekali setiap 20 detik)</label>
       <label><input type="checkbox" id="autoLikes"> Ucapkan terima kasih saat satu penonton mencapai target like</label>
+      <label><input type="checkbox" id="autoFollows" checked> Sapa penonton yang baru follow</label>
       <p id="likeProgress" class="hint" role="status">Belum ada event like yang terbaca dalam sesi ini.</p>
       <div class="react-settings">
         <label for="mediumGift">Gift seru mulai total koin<input id="mediumGift" type="number" min="2" max="999999" value="10"></label>
@@ -127,7 +128,10 @@
       <label for="giftPrices">Harga gift manual (opsional, satu per baris: nama gift = koin per gift)</label>
       <textarea id="giftPrices" maxlength="2000" placeholder="Rose = 1&#10;TikTok = 1"></textarea>
       <p class="hint">Isi hanya gift yang Anda tahu harganya dari TikTok. Harga dari event LIVE dipakai lebih dulu; daftar manual mengisi yang kosong. Tingkat reaksi dihitung dari harga satu gift × jumlah gift. Jika harga tetap tidak diketahui, host tidak menyebut koin. Like dihitung per penonton dalam satu rangkaian (jeda maksimal 90 detik).</p>
-      <label><input type="checkbox" id="idleChat"> Sapa penonton saat chat sepi (sekitar 2 menit sekali)</label>
+      <label><input type="checkbox" id="idleChat" checked> Host aktif membuka obrolan saat belum ada yang perlu dijawab</label>
+      <label for="idleInterval">Jeda antartopik host (detik)</label>
+      <input id="idleInterval" type="number" min="25" max="120" value="40">
+      <p class="hint">Awalnya sekitar 40 detik setelah host selesai bicara. Host bisa bertanya, menanggapi suasana game berdasarkan informasi yang tersedia, atau mengajak ngobrol. Komentar, gift, follow, like, dan perubahan skor didahulukan.</p>
       <div id="messages"></div>
     </section>
   </main>
@@ -392,12 +396,15 @@
     document.getElementById('previewVoice').addEventListener('click', () => speak('Halo semuanya, aku siap nemenin kalian main hari ini. Yuk, ngobrol di chat!').catch(err => { status.textContent = `Gagal: ${err.message}`; }));
     let lastAuto = 0;
     let lastActivity = Date.now();
+    let lastHostSpokeAt = Date.now();
+    let pendingAutoChat = null;
     let liveConnected = false;
     let speaking = false;
     const reactionQueue = [];
     const viewerLikes = new Map();
     let lastReactionAt = 0;
     let lastChatAt = 0;
+    let followTurn = 0;
     let currentMood = 'normal';
     let idleTurn = 0;
     let mouthTimer;
@@ -428,6 +435,7 @@
     function finishTalking() {
       speaking = false;
       lastActivity = Date.now();
+      lastHostSpokeAt = lastActivity;
       clearInterval(mouthTimer);
       avatarEvent(false);
       showTalk(false);
@@ -493,11 +501,12 @@
         status.textContent = `AI menjawab dalam ${data.seconds || '?'} detik.`;
         await speak(data.answer);
       } catch (err) { status.textContent = `Gagal: ${err.message}`; }
-      finally { button.disabled = false; }
+      finally { button.disabled = false; setTimeout(maybeAnswerPendingChat, 0); }
     }
     button.addEventListener('click', () => answerComment(document.getElementById('viewer').value, document.getElementById('comment').value));
     const autoGifts = document.getElementById('autoGifts');
     const autoLikes = document.getElementById('autoLikes');
+    const autoFollows = document.getElementById('autoFollows');
     const likeProgress = document.getElementById('likeProgress');
     const mediumGift = document.getElementById('mediumGift');
     const bigGift = document.getElementById('bigGift');
@@ -533,16 +542,23 @@
     }
     function enqueueReaction(event) {
       const item = { ...event, at:Date.now() };
-      if (item.type === 'gift') {
-        const firstLike = reactionQueue.findIndex(entry => entry.type === 'like');
-        if (firstLike < 0) reactionQueue.push(item);
-        else reactionQueue.splice(firstLike, 0, item);
-      } else reactionQueue.push(item);
+      const priority = { gift:0, follow:1, like:2 };
+      const firstLowerPriority = reactionQueue.findIndex(entry => priority[entry.type] > priority[item.type]);
+      if (firstLowerPriority < 0) reactionQueue.push(item);
+      else reactionQueue.splice(firstLowerPriority, 0, item);
       if (reactionQueue.length > 8) reactionQueue.pop();
     }
     function reactionLine(item) {
       const who = cleanName(item.viewer);
       if (item.type === 'like') return { line:`Wah, makasih ${who}, sudah ${item.milestone} like! Semangatnya kerasa banget.`, mood:'excited' };
+      if (item.type === 'follow') {
+        const lines = [
+          `Eh, makasih udah follow, ${who}! Senang kamu mampir, lagi tim siapa nih?`,
+          `Makasih follow-nya, ${who}! Selamat datang, ngobrol aja bareng aku ya.`,
+          `Wah, ${who} baru follow! Makasih ya, semoga betah main bareng di sini.`
+        ];
+        return { line:lines[followTurn++ % lines.length], mood:'excited' };
+      }
       const gift = cleanName(item.giftName, 'hadiah');
       const total = Number.isSafeInteger(item.totalCoins) && item.totalCoins > 0 ? item.totalCoins : null;
       const high = Math.max(setting(bigGift), setting(mediumGift) + 1);
@@ -555,7 +571,8 @@
       if (!liveConnected) { reactionQueue.length = 0; return; }
       for (let i = reactionQueue.length - 1; i >= 0; i--) {
         const item = reactionQueue[i];
-        if (Date.now() - item.at > 60000 || !(item.type === 'gift' ? autoGifts.checked : autoLikes.checked)) reactionQueue.splice(i, 1);
+        const enabled = { gift:autoGifts.checked, follow:autoFollows.checked, like:autoLikes.checked }[item.type];
+        if (Date.now() - item.at > 60000 || !enabled) reactionQueue.splice(i, 1);
       }
       if (!reactionQueue.length || button.disabled || speaking || Date.now() - lastChatAt < 4000 || Date.now() - lastReactionAt < 20000) return;
       const { line, mood } = reactionLine(reactionQueue.shift());
@@ -572,6 +589,9 @@
     autoLikes.addEventListener('change', () => { if (!autoLikes.checked) {
       viewerLikes.clear();
       for (let i = reactionQueue.length - 1; i >= 0; i--) if (reactionQueue[i].type === 'like') reactionQueue.splice(i, 1);
+    } });
+    autoFollows.addEventListener('change', () => { if (!autoFollows.checked) {
+      for (let i = reactionQueue.length - 1; i >= 0; i--) if (reactionQueue[i].type === 'follow') reactionQueue.splice(i, 1);
     } });
     document.getElementById('sayScores').addEventListener('click', async () => {
       const scores = activeScores();
@@ -616,7 +636,8 @@
         liveStatus.textContent = data.message || data.error || 'Tidak ada respons.';
         if (response.ok) {
           liveConnected = endpoint.endsWith('/connect');
-          if (!liveConnected) { pendingScoreReaction = null; reactionQueue.length = 0; viewerLikes.clear(); likeProgress.textContent = 'Belum ada event like yang terbaca dalam sesi ini.'; }
+          if (!liveConnected) { pendingScoreReaction = null; pendingAutoChat = null; reactionQueue.length = 0; viewerLikes.clear(); likeProgress.textContent = 'Belum ada event like yang terbaca dalam sesi ini.'; }
+          else lastHostSpokeAt = Date.now();
           lastActivity = Date.now();
         }
       } catch (err) { liveStatus.textContent = `Gagal: ${err.message}`; }
@@ -629,7 +650,18 @@
       const event = JSON.parse(data);
       if (event.type === 'status') {
         liveStatus.textContent = event.message;
-        if (event.message.includes('terputus') || event.message.includes('dihentikan')) { liveConnected = false; pendingScoreReaction = null; reactionQueue.length = 0; viewerLikes.clear(); likeProgress.textContent = 'Belum ada event like yang terbaca dalam sesi ini.'; }
+        if (event.message.includes('terputus') || event.message.includes('dihentikan')) { liveConnected = false; pendingScoreReaction = null; pendingAutoChat = null; reactionQueue.length = 0; viewerLikes.clear(); likeProgress.textContent = 'Belum ada event like yang terbaca dalam sesi ini.'; }
+        if (event.message.startsWith('Terhubung ke LIVE')) lastHostSpokeAt = Date.now();
+        return;
+      }
+      if (event.type === 'follow') {
+        lastActivity = Date.now();
+        const row = document.createElement('div');
+        row.className = 'message';
+        row.textContent = `@${event.viewer} baru follow`;
+        messages.prepend(row);
+        while (messages.children.length > 12) messages.lastElementChild.remove();
+        if (autoFollows.checked) enqueueReaction(event);
         return;
       }
       if (event.type === 'gift') {
@@ -689,23 +721,45 @@
       while (messages.children.length > 12) messages.lastElementChild.remove();
       const teamCommand = /^(indonesia|malaysia|1|2)$/i.test(event.comment.trim());
       const now = Date.now();
-      if (document.getElementById('auto').checked && !teamCommand && !reactionQueue.length && !button.disabled && now - lastAuto >= 15000) {
-        lastAuto = now;
-        reply.click();
+      if (document.getElementById('auto').checked && !teamCommand) {
+        if (reactionQueue.length || button.disabled || speaking || now - lastAuto < 15000) pendingAutoChat = { viewer:event.viewer, comment:event.comment, at:now };
+        else { pendingAutoChat = null; lastAuto = now; reply.click(); }
       }
     };
     events.onerror = () => { liveStatus.textContent = 'Koneksi lokal terputus. Periksa jendela start-host.bat.'; };
+    function maybeAnswerPendingChat() {
+      if (!pendingAutoChat) return;
+      if (!liveConnected || !document.getElementById('auto').checked || Date.now() - pendingAutoChat.at > 45000) { pendingAutoChat = null; return; }
+      if (button.disabled || speaking || Date.now() - lastAuto < 15000) return;
+      const { viewer, comment } = pendingAutoChat;
+      pendingAutoChat = null;
+      lastAuto = Date.now();
+      answerComment(viewer, comment);
+    }
+    setInterval(maybeAnswerPendingChat, 2000);
+    const idleInterval = document.getElementById('idleInterval');
+    const savedIdleInterval = Number(localStorage.getItem('vtuber-idleInterval'));
+    if (Number.isSafeInteger(savedIdleInterval) && savedIdleInterval >= 25 && savedIdleInterval <= 120) idleInterval.value = savedIdleInterval;
+    idleInterval.addEventListener('change', () => {
+      idleInterval.value = Math.min(120, Math.max(25, Math.floor(Number(idleInterval.value) || 40)));
+      localStorage.setItem('vtuber-idleInterval', idleInterval.value);
+    });
     const idlePrompts = [
-      'Sapa penonton yang baru datang dan ajak memilih tim atau ikut bermain, tanpa mengaku ada komentar baru.',
-      'Ajak penonton memberi semangat pada tim pilihan mereka dengan kalimat santai, tanpa menyebut skor.',
-      'Jelaskan singkat cara ikut bermain berdasarkan fakta game dan undang penonton untuk ngobrol.'
+      'Buka obrolan santai dengan satu pertanyaan mudah tentang hari ini. Jangan menganggap ada penonton yang baru masuk.',
+      'Bahas suasana pertandingan dalam game ini dengan kalimat spontan, lalu ajak penonton menebak kelanjutannya tanpa mengarang skor.',
+      'Tanyakan penonton sedang santai sambil nonton atau ikut memilih tim. Jangan meminta like atau gift.',
+      'Sampaikan pengamatan umum bahwa pertandingan bisa berubah kapan saja, lalu undang pendapat penonton tanpa menyebut kejadian spesifik.',
+      'Ajak ngobrol dengan pertanyaan ringan yang tidak tentang game, misalnya makanan atau suasana malam. Jangan berasumsi waktu sekarang.',
+      'Bercanda sedikit soal betapa seriusnya kedua tim berebut kemenangan, lalu beri ruang untuk penonton menjawab.',
+      'Tanyakan penonton lebih suka mendukung tim sejak awal atau menunggu hasil mendekati akhir.',
+      'Buka topik baru yang ringan dan berbeda dari tiga ucapan terakhir. Akhiri dengan pertanyaan yang mudah dijawab.'
     ];
     setInterval(() => {
-      if (!liveConnected || !document.getElementById('auto').checked || !idleChat.checked || reactionQueue.length || pendingScoreReaction || button.disabled || speaking) return;
-      if (Date.now() - lastActivity < 120000) return;
-      lastActivity = Date.now();
+      if (!liveConnected || !idleChat.checked || reactionQueue.length || pendingAutoChat || pendingScoreReaction || button.disabled || speaking) return;
+      if (Date.now() - lastChatAt < 8000 || Date.now() - lastHostSpokeAt < setting(idleInterval) * 1000) return;
+      lastHostSpokeAt = Date.now();
       answerComment('penonton', idlePrompts[idleTurn++ % idlePrompts.length], true);
-    }, 10000);
+    }, 2000);
   </script>
 </body>
 </html>
