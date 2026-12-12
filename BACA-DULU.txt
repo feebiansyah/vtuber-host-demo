@@ -19,21 +19,17 @@ PREVIEW HOST VTUBER AI (tes lokal)
    atas sumber game. Suara diucapkan dari Chrome, jadi Desktop Audio di
    LIVE Studio harus menangkap suara komputer.
 
-SUARA LARAS (OPSIONAL)
+SUARA GADIS NEURAL (OPSIONAL)
 
-1. Ekstrak paket resmi Laras desktop Windows ke satu folder dan siapkan
-   rekaman referensi WAV yang sudah kamu uji di aplikasi Laras.
-2. Di panel kontrol VTuber, pilih Mesin suara: Laras dengan rekaman referensi.
-3. Isi lokasi lengkap laras-desktop.exe dan lokasi rekaman referensi WAV.
-   Contoh: C:\Laras\laras-desktop.exe dan C:\Laras\data\ref\suara.wav.
-   Bila model tidak ditemukan otomatis, isi folder model yang berisi config.json.
-4. Klik Dengar contoh suara sebelum mengaktifkan jawaban otomatis.
-   Suara tetap keluar dari Chrome; pastikan speaker audio ditangkap LIVE Studio.
+1. Setelah git pull, jalankan setup.bat lagi agar paket suara ikut terpasang.
+2. Jalankan start-host.bat dan segarkan panel kontrol di Chrome.
+3. Pilih Mesin suara: Gadis Neural, lalu klik Dengar contoh suara.
+4. Jika hasilnya cocok, buat jawaban contoh sebelum mengaktifkan otomatis.
+   Suara keluar dari Chrome; pastikan speaker audio ditangkap LIVE Studio.
 
-Mode perintah Laras memuat model lagi untuk setiap jawaban. Respons bisa lebih
-lambat dari tombol Buat suara di aplikasi desktop yang menyimpan model di RAM.
-Rekaman referensi tetap berada di laptop. Jangan masukkan rekaman, kredensial,
-atau berkas suara pribadi ke GitHub.
+Suara ini memakai layanan Edge Read Aloud lewat paket komunitas, memerlukan
+internet, dan tidak meniru WAV referensi. Layanan pihak ketiga bisa berubah
+atau gagal sementara. Jika demikian, pilih suara browser sebagai cadangan.
 
 Konektor komentar memakai proyek GitHub TikTok-Live-Connector yang tidak
 resmi. Akun harus sedang LIVE untuk tersambung dan layanan bisa berubah.
