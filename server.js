@@ -2,7 +2,7 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const { normalizeGift } = require('./gift-event');
+const { normalizeGift, normalizeLike } = require('./gift-event');
 
 const HOST = '127.0.0.1';
 const PORT = 8787;
@@ -263,11 +263,14 @@ async function synthesizeEdge(req, res) {
     const input = await readJson(req);
     const text = String(input.text || '').trim();
     if (!text || text.length > 500 || /[\u0000-\u001f]/.test(text)) return send(res, 400, { error: 'Teks suara tidak valid.' });
+    const mood = ['normal', 'excited', 'hype'].includes(input.mood) ? input.mood : 'normal';
     let EdgeTTS;
     try { ({ EdgeTTS } = await import('@andresaya/edge-tts')); }
     catch { return send(res, 500, { error: 'Paket suara belum terpasang. Jalankan setup.bat setelah git pull.' }); }
     const result = await new EdgeTTS().generate(text, 'id-ID-GadisNeural', {
-      rate: '+5%', pitch: '+0Hz', outputFormat: 'audio-24khz-96kbitrate-mono-mp3', timeout: 25000
+      rate: { normal:'+5%', excited:'+9%', hype:'+13%' }[mood],
+      pitch: { normal:'+0Hz', excited:'+2Hz', hype:'+4Hz' }[mood],
+      outputFormat: 'audio-24khz-96kbitrate-mono-mp3', timeout: 25000
     });
     const sound = Buffer.from(result.audio);
     if (!sound.length || sound.length > 5 * 1024 * 1024) throw new Error('Layanan tidak mengirim audio yang valid.');
@@ -292,6 +295,8 @@ async function connectLive(req, res) {
     const { TikTokLiveConnection } = sdk;
     const connection = new TikTokLiveConnection(username, { processInitialData: false });
     liveConnection = connection;
+    const giftCatalog = new Map();
+    const seenLikeIds = new Map();
     let chatCount = 0;
     let websocketMessages = 0;
     connection.on('websocketConnected', () => {
@@ -316,7 +321,18 @@ async function connectLive(req, res) {
     });
     connection.on('gift', data => {
       if (liveConnection !== connection) return;
-      const event = normalizeGift(data);
+      const event = normalizeGift(data, giftCatalog);
+      if (event) emit(event);
+    });
+    connection.on('like', data => {
+      if (liveConnection !== connection) return;
+      const id = String(data.common?.msgId || data.common?.messageId || '');
+      if (id && seenLikeIds.has(id)) return;
+      if (id) {
+        seenLikeIds.set(id, Date.now());
+        if (seenLikeIds.size > 500) seenLikeIds.delete(seenLikeIds.keys().next().value);
+      }
+      const event = normalizeLike(data);
       if (event) emit(event);
     });
     connection.on('disconnected', () => {
@@ -332,8 +348,13 @@ async function connectLive(req, res) {
       if (liveConnection === connection) emit({ type: 'status', message: `Konektor TikTok melaporkan masalah: ${err?.message || 'lihat jendela server'}` });
     });
     const state = await connection.connect();
-    console.log(`TikTok: terhubung ke room ${state?.roomId || '(ID tidak tersedia)'}. Menunggu chat dan gift.`);
+    console.log(`TikTok: terhubung ke room ${state?.roomId || '(ID tidak tersedia)'}. Menunggu chat, gift, dan like.`);
     liveUsername = username;
+    connection.fetchAvailableGifts().then(gifts => {
+      if (liveConnection !== connection || !Array.isArray(gifts)) return;
+      for (const gift of gifts) if (gift.id != null) giftCatalog.set(String(gift.id), gift);
+      console.log(`TikTok: katalog ${giftCatalog.size} gift siap untuk membaca harga.`);
+    }).catch(err => console.log(`TikTok: harga dari katalog gift belum tersedia (${err.message}).`));
     emit({ type: 'status', message: `Terhubung ke LIVE @${username}.` });
     send(res, 200, { message: `Terhubung ke LIVE @${username}.` });
   } catch (err) {
@@ -371,7 +392,8 @@ http.createServer((req, res) => {
   if (pathname === '/api/live/status' && req.method === 'GET') return send(res, 200, { username: liveUsername });
   if (pathname === '/api/avatar' && req.method === 'POST') {
     return void readJson(req).then(data => {
-      emit({ type: 'avatar', speaking: data.speaking === true });
+      emit({ type: 'avatar', speaking: data.speaking === true,
+        mood: ['normal', 'excited', 'hype'].includes(data.mood) ? data.mood : 'normal' });
       send(res, 200, { ok: true });
     }).catch(err => send(res, 400, { error: err.message }));
   }
