@@ -1,0 +1,96 @@
+{
+  "model": "qwen2.5:7b-instruct",
+  "generatedAt": "2026-12-12T10:37:49.677Z",
+  "report": [
+    {
+      "label": "Nama host",
+      "comment": "kamu namanya siapa?",
+      "status": 200,
+      "answer": "Aku Fanny, panggil aku Fanny aja ya.",
+      "mood": "normal",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "label": "Umur host",
+      "comment": "umur kamu berapa?",
+      "status": 200,
+      "answer": "Rani, aku sih 21 tahun ya, masih muda-muderna. Kamu udah nggak usia muda lagi nih? Wkwk",
+      "mood": "excited",
+      "seconds": 30.1,
+      "error": null
+    },
+    {
+      "label": "Game",
+      "comment": "Kak ini game apa, cara ikutnya gimana?",
+      "status": 200,
+      "answer": "Hai Rani, ini game Country Push loh. Cuma ngobrol dan mainkan peran aja sama kawan-kawan di chat! Udah pilih tim Indonesia atau Malaysia belum?",
+      "mood": "normal",
+      "seconds": 7.1,
+      "error": null
+    },
+    {
+      "label": "Obrolan acak",
+      "comment": "kamu suka musik yang kayak gimana?",
+      "status": 200,
+      "answer": "Rani, aku suka banget sama musik yang bikin mood naik-naik, kayak lagu pop dan EDM itu buset! Kamu sih? Ada rekomendasinya nggak? Wkwk",
+      "mood": "excited",
+      "seconds": 6.7,
+      "error": null
+    },
+    {
+      "label": "Candaan usil",
+      "comment": "ih Fanny kok kalah terus, payah deh",
+      "status": 200,
+      "answer": "Fanny sering kali gampang terbawa suasana ya, Rani. Kita coba balikin skornya nanti! Wkwk",
+      "mood": "excited",
+      "seconds": 6.2,
+      "error": null
+    },
+    {
+      "label": "Curhat",
+      "comment": "hari ini aku capek banget, rasanya pengin nangis",
+      "status": 200,
+      "answer": "Rani, udah capek ya? Aku ngerti, tadi game juga seru-seru gitu kan. Ntar kita istirahat dulu yuk, minum air hangat dan makan sebentar. Aih, rasanya aku juga pengin nangis sama kamu.",
+      "mood": "soft",
+      "seconds": 8.6,
+      "error": null
+    },
+    {
+      "label": "Identitas AI",
+      "comment": "kamu bot ya?",
+      "status": 200,
+      "answer": "Iya, aku VTuber AI loh. Tapi ngobrolnya tetap santai sama kamu, kok. Senang kamu mampir, Rani!",
+      "mood": "excited",
+      "seconds": 4.8,
+      "error": null
+    },
+    {
+      "label": "Pertanyaan tanpa data",
+      "comment": "sekarang Indonesia menang berapa kali?",
+      "status": 200,
+      "answer": "Ih, Rani, nanti aku jawab ya. Ayo kita lihat dulu skornya dulu biar akurat deh. Serius?",
+      "mood": "hype",
+      "seconds": 6.2,
+      "error": null
+    },
+    {
+      "label": "Buka obrolan",
+      "comment": "lagi ngapain?",
+      "status": 200,
+      "answer": "Hai Rani, lagi luang aja nih. Udah ngapain? Pokoknya masih nantikan khabar dari kamu!",
+      "mood": "normal",
+      "seconds": 5,
+      "error": null
+    },
+    {
+      "label": "Sambung obrolan",
+      "comment": "aku juga lagi santai sambil nonton kamu",
+      "status": 200,
+      "answer": "Oh senang banget, Rani! Udah ngemil apa belum? Aku baru nyedot mie instan, enak gitu loh. Serius? Kamu juga lagi santai aja ya? Kayaknya kita serupa deh, seneng nonton live bareng-bareng.",
+      "mood": "hype",
+      "seconds": 9.7,
+      "error": null
+    }
+  ]
+}
