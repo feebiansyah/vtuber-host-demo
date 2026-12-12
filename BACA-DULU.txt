@@ -10,6 +10,10 @@ PREVIEW HOST VTUBER AI (tes lokal)
    Ini membutuhkan internet. Setelah selesai, klik start-host.bat.
    Biarkan jendela hitamnya terbuka.
 6. Buka http://127.0.0.1:8787 di Chrome. Ini panel kontrol.
+   Avatar kini memakai empat gambar: diam, bicara, senang, dan kaget.
+   Klik Coba ekspresi senang/kaget untuk melihat hasilnya di panel dan
+   overlay tanpa perlu LIVE. Reaksi follow dan like memakai ekspresi senang;
+   gift besar memakai ekspresi kaget sebelum berubah menjadi senang.
 7. Ubah fakta game, nama penonton dan komentar, lalu klik
    "Buat jawaban & bicara".
    Kamu juga bisa mengubah Gaya host. Teks ini disimpan di browser, bukan

@@ -51,7 +51,9 @@
   <main>
     <h1>Preview Host VTuber AI</h1>
     <p class="hint">Host AI untuk komentar TikTok LIVE. Suara keluar dari browser ini dan perlu ditangkap sebagai audio speaker di LIVE Studio.</p>
-    <div class="stage"><div class="avatar"><img id="idle" src="diam.png" alt="VTuber diam"><img id="talk" src="bicara.png" alt="VTuber berbicara" hidden></div></div>
+    <div class="stage"><div class="avatar"><img id="idle" src="diam.png" alt="VTuber diam"><img id="talk" src="bicara.png" alt="VTuber berbicara" hidden><img id="happy" src="senang.webp" alt="VTuber tertawa" hidden><img id="surprised" src="kaget.webp" alt="VTuber kaget" hidden></div></div>
+    <button id="previewHappy" type="button">Coba ekspresi senang</button>
+    <button id="previewSurprised" type="button">Coba ekspresi kaget</button>
     <section class="screen">
       <h2>Lihat skor dari jendela game</h2>
       <p class="hint">Klik Pilih jendela game, lalu pilih jendela Asure yang sama seperti sumber di LIVE Studio. Tarik kotak kecil tepat di angka skor merah dan biru. Jangan pilih jendela LIVE Studio.</p>
@@ -150,6 +152,8 @@
   <script>
     const idle = document.getElementById('idle');
     const talk = document.getElementById('talk');
+    const happy = document.getElementById('happy');
+    const surprised = document.getElementById('surprised');
     const status = document.getElementById('status');
     const answer = document.getElementById('answer');
     const button = document.getElementById('ask');
@@ -420,29 +424,43 @@
     let lastChatAt = 0;
     let followTurn = 0;
     let currentMood = 'normal';
+    let reactionStartedAt = 0;
     let idleTurn = 0;
     let mouthTimer;
+    let expressionTimer;
     let currentAudio;
     let currentSoundUrl;
     function avatarEvent(speaking) {
-      fetch('/api/avatar', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({speaking, mood:speaking ? currentMood : 'normal'}) }).catch(() => {});
+      fetch('/api/avatar', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({speaking, mood:currentMood}) }).catch(() => {});
     }
-    function showTalk(on) { idle.hidden = on; talk.hidden = !on; }
-    function stopSound() {
+    function showFace(face) {
+      for (const image of [idle, talk, happy, surprised]) image.hidden = image !== face;
+    }
+    function showTalk(on) {
+      if (currentMood === 'hype' && Date.now() - reactionStartedAt < 850) return showFace(surprised);
+      showFace(on ? talk : currentMood === 'normal' ? idle : happy);
+    }
+    function resetExpression() {
+      currentMood = 'normal';
+      document.querySelector('.avatar').dataset.mood = 'normal';
+      showFace(idle);
+    }
+    function stopSound({ preserveExpression = false } = {}) {
       speechSynthesis.cancel();
       if (currentAudio) { currentAudio.pause(); currentAudio.src = ''; currentAudio = null; }
       if (currentSoundUrl) { URL.revokeObjectURL(currentSoundUrl); currentSoundUrl = null; }
       clearInterval(mouthTimer);
+      clearTimeout(expressionTimer);
       speaking = false;
-      showTalk(false);
-      avatarEvent(false);
-      document.querySelector('.avatar').dataset.mood = 'normal';
+      if (!preserveExpression) { resetExpression(); avatarEvent(false); }
     }
     function startTalking() {
       speaking = true;
+      reactionStartedAt = Date.now();
+      clearTimeout(expressionTimer);
       status.textContent = 'Sedang berbicara…';
-      avatarEvent(true);
       document.querySelector('.avatar').dataset.mood = currentMood;
+      avatarEvent(true);
       showTalk(true);
       mouthTimer = setInterval(() => showTalk(talk.hidden), 170);
     }
@@ -452,11 +470,24 @@
       lastHostSpokeAt = lastActivity;
       clearInterval(mouthTimer);
       avatarEvent(false);
-      showTalk(false);
-      document.querySelector('.avatar').dataset.mood = 'normal';
-      currentMood = 'normal';
+      if (currentMood === 'normal') resetExpression();
+      else {
+        showFace(currentMood === 'hype' ? surprised : happy);
+        expressionTimer = setTimeout(resetExpression, 1600);
+      }
       status.textContent = 'Selesai.';
     }
+    function previewExpression(mood) {
+      if (speaking) return;
+      clearTimeout(expressionTimer);
+      currentMood = mood;
+      document.querySelector('.avatar').dataset.mood = mood;
+      showFace(mood === 'hype' ? surprised : happy);
+      avatarEvent(false);
+      expressionTimer = setTimeout(resetExpression, 1600);
+    }
+    document.getElementById('previewHappy').addEventListener('click', () => previewExpression('excited'));
+    document.getElementById('previewSurprised').addEventListener('click', () => previewExpression('hype'));
     async function speakEdge(text) {
       status.textContent = 'Membuat suara Gadis Neural…';
       const response = await fetch('/api/edge', {
@@ -475,7 +506,7 @@
         player.onended = resolve;
         player.onerror = () => reject(new Error('Audio tidak bisa diputar.'));
         player.play().catch(reject);
-      }).finally(() => { stopSound(); finishTalking(); });
+      }).finally(() => { stopSound({ preserveExpression:true }); finishTalking(); });
     }
     async function speak(text, mood = 'normal') {
       stopSound();

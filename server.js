@@ -469,7 +469,7 @@ http.createServer((req, res) => {
     req.on('close', () => { clearInterval(keepAlive); listeners.delete(res); });
     return;
   }
-  const names = { '/': ['index.html', 'text/html; charset=utf-8'], '/overlay': ['overlay.html', 'text/html; charset=utf-8'], '/diam.png': ['diam.png', 'image/png'], '/bicara.png': ['bicara.png', 'image/png'] };
+  const names = { '/': ['index.html', 'text/html; charset=utf-8'], '/overlay': ['overlay.html', 'text/html; charset=utf-8'], '/diam.png': ['diam.png', 'image/png'], '/bicara.png': ['bicara.png', 'image/png'], '/senang.webp': ['senang.webp', 'image/webp'], '/kaget.webp': ['kaget.webp', 'image/webp'] };
   const item = names[pathname];
   if (!item || req.method !== 'GET') {
     if (!unknownUrls.has(req.url) && unknownUrls.size < 10 && pathname !== '/favicon.ico') {

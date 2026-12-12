@@ -15,20 +15,42 @@
   </style>
 </head>
 <body>
-  <div class="avatar"><img id="idle" src="/diam.png" alt=""><img id="talk" src="/bicara.png" alt="" hidden></div>
+  <div class="avatar"><img id="idle" src="/diam.png" alt=""><img id="talk" src="/bicara.png" alt="" hidden><img id="happy" src="/senang.webp" alt="" hidden><img id="surprised" src="/kaget.webp" alt="" hidden></div>
   <script>
     const avatar = document.querySelector('.avatar');
     const idle = document.getElementById('idle');
     const talk = document.getElementById('talk');
+    const happy = document.getElementById('happy');
+    const surprised = document.getElementById('surprised');
     let timer;
-    function show(on) { idle.hidden = on; talk.hidden = !on; }
+    let linger;
+    let startedAt = 0;
+    let mood = 'normal';
+    function showFace(face) {
+      for (const image of [idle, talk, happy, surprised]) image.hidden = image !== face;
+    }
+    function showTalk(on) {
+      if (mood === 'hype' && Date.now() - startedAt < 850) return showFace(surprised);
+      showFace(on ? talk : mood === 'normal' ? idle : happy);
+    }
+    function reset() { mood = 'normal'; avatar.dataset.mood = mood; showFace(idle); }
     const events = new EventSource('/api/events');
     events.onmessage = ({data}) => {
       const event = JSON.parse(data);
       if (event.type !== 'avatar') return;
       clearInterval(timer);
-      if (event.speaking) { avatar.dataset.mood = event.mood || 'normal'; show(true); timer = setInterval(() => show(talk.hidden), 170); }
-      else { avatar.dataset.mood = 'normal'; show(false); }
+      clearTimeout(linger);
+      mood = ['normal', 'excited', 'hype'].includes(event.mood) ? event.mood : 'normal';
+      avatar.dataset.mood = mood;
+      if (event.speaking) {
+        startedAt = Date.now();
+        showTalk(true);
+        timer = setInterval(() => showTalk(talk.hidden), 170);
+      } else if (mood === 'normal') reset();
+      else {
+        showFace(mood === 'hype' ? surprised : happy);
+        linger = setTimeout(reset, 1600);
+      }
     };
   </script>
 </body>
