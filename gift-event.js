@@ -18,7 +18,8 @@ function normalizeGift(data) {
 }
 
 function normalizeLike(data) {
-  const count = Number(data?.likeCount);
+  // The connector's older event has `likeCount`; its current v3 proto has `count`.
+  const count = Number(data?.likeCount ?? data?.count);
   if (!Number.isSafeInteger(count) || count < 1 || count > 1000) return null;
   return {
     type:'like',
