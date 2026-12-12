@@ -41,8 +41,24 @@
     <textarea id="game">Country Push. Penonton mengetik indonesia atau malaysia untuk memilih tim. Like dan gift memicu event bus sesuai aturan yang ditampilkan di game. Jangan menyebut angka atau efek gift yang belum diberikan.</textarea>
     <label for="viewer">Nama penonton</label><input id="viewer" value="Rani" maxlength="40">
     <label for="comment">Komentar contoh</label><input id="comment" value="Kak, ini game apa dan cara ikutan gimana?" maxlength="300">
+    <label for="engine">Mesin suara</label>
+    <select id="engine" style="width:100%;border:1px solid #6f6487;border-radius:9px;padding:10px;font:inherit;color:white;background:#28283b">
+      <option value="chrome">Suara browser (lama)</option>
+      <option value="laras">Laras dengan rekaman referensi</option>
+    </select>
+    <div id="larasSettings" hidden>
+      <label for="larasExe">Lokasi aplikasi Laras</label>
+      <input id="larasExe" placeholder="C:\Laras\laras-desktop.exe" autocomplete="off">
+      <label for="larasReference">Lokasi rekaman referensi</label>
+      <input id="larasReference" placeholder="C:\Laras\data\ref\suara.wav" autocomplete="off">
+      <label for="larasModels">Folder model Laras (opsional jika ada di samping aplikasi)</label>
+      <input id="larasModels" placeholder="C:\Laras\data\models" autocomplete="off">
+      <p class="hint">Isi lokasi file di laptopmu. Rekaman referensi tetap di laptop, tidak disalin ke GitHub.</p>
+    </div>
+    <div id="browserSettings">
     <label for="voice">Suara host</label>
     <select id="voice" style="width:100%;border:1px solid #6f6487;border-radius:9px;padding:10px;font:inherit;color:white;background:#28283b"></select>
+    </div>
     <button id="previewVoice" type="button">Dengar contoh suara</button>
     <p class="hint" id="voiceHint">Memeriksa suara yang tersedia di browser…</p>
     <button id="ask">Buat jawaban &amp; bicara</button>
@@ -72,6 +88,25 @@
     const idleChat = document.getElementById('idleChat');
     const voiceSelect = document.getElementById('voice');
     const voiceHint = document.getElementById('voiceHint');
+    const engine = document.getElementById('engine');
+    const larasExe = document.getElementById('larasExe');
+    const larasReference = document.getElementById('larasReference');
+    const larasModels = document.getElementById('larasModels');
+    engine.value = localStorage.getItem('vtuberEngine') || 'chrome';
+    for (const field of [larasExe, larasReference, larasModels]) {
+      field.value = localStorage.getItem(field.id) || '';
+      field.addEventListener('change', () => localStorage.setItem(field.id, field.value.trim()));
+    }
+    function updateEngine() {
+      localStorage.setItem('vtuberEngine', engine.value);
+      document.getElementById('larasSettings').hidden = engine.value !== 'laras';
+      document.getElementById('browserSettings').hidden = engine.value === 'laras';
+      voiceHint.textContent = engine.value === 'laras'
+        ? 'Laras membuat suara lokal dari rekaman referensimu. Klik Dengar contoh suara untuk mencoba.'
+        : voiceHint.textContent;
+    }
+    engine.addEventListener('change', updateEngine);
+    updateEngine();
     const savedVoice = localStorage.getItem('vtuberVoice') || '';
     function loadVoices() {
       if (!('speechSynthesis' in window)) {
@@ -91,6 +126,7 @@
         voiceSelect.append(option);
       }
       if (options.some(v => v.voiceURI === chosen)) voiceSelect.value = chosen;
+      if (engine.value !== 'chrome') return;
       voiceHint.textContent = !voices.length
         ? 'Daftar suara sedang dimuat; coba beberapa detik lagi.'
         : indonesian.length
@@ -102,36 +138,84 @@
       speechSynthesis.addEventListener('voiceschanged', loadVoices);
       loadVoices();
     } else loadVoices();
-    document.getElementById('previewVoice').addEventListener('click', () => speak('Halo semuanya, aku siap nemenin kalian main hari ini. Yuk, ngobrol di chat!'));
+    document.getElementById('previewVoice').addEventListener('click', () => speak('Halo semuanya, aku siap nemenin kalian main hari ini. Yuk, ngobrol di chat!').catch(err => { status.textContent = `Gagal: ${err.message}`; }));
     let lastAuto = 0;
     let lastActivity = Date.now();
     let liveConnected = false;
     let speaking = false;
     let idleTurn = 0;
     let mouthTimer;
+    let currentAudio;
+    let currentSoundUrl;
     function avatarEvent(speaking) {
       fetch('/api/avatar', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({speaking}) }).catch(() => {});
     }
     function showTalk(on) { idle.hidden = on; talk.hidden = !on; }
-    function speak(text) {
-      if (!('speechSynthesis' in window)) { status.textContent = 'Suara tidak tersedia di browser ini.'; return; }
+    function stopSound() {
       speechSynthesis.cancel();
+      if (currentAudio) { currentAudio.pause(); currentAudio.src = ''; currentAudio = null; }
+      if (currentSoundUrl) { URL.revokeObjectURL(currentSoundUrl); currentSoundUrl = null; }
+      clearInterval(mouthTimer);
+      speaking = false;
+      showTalk(false);
+      avatarEvent(false);
+    }
+    function startTalking() {
+      speaking = true;
+      status.textContent = 'Sedang berbicara…';
+      avatarEvent(true);
+      showTalk(true);
+      mouthTimer = setInterval(() => showTalk(talk.hidden), 170);
+    }
+    function finishTalking() {
+      speaking = false;
+      lastActivity = Date.now();
+      clearInterval(mouthTimer);
+      avatarEvent(false);
+      showTalk(false);
+      status.textContent = 'Selesai.';
+    }
+    async function speakLaras(text) {
+      if (!larasExe.value.trim() || !larasReference.value.trim()) throw new Error('Isi lokasi laras-desktop.exe dan rekaman referensi dahulu.');
+      status.textContent = 'Laras sedang membuat suara…';
+      const response = await fetch('/api/laras', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, executable: larasExe.value.trim(), reference: larasReference.value.trim(), models: larasModels.value.trim() })
+      });
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.error || 'Laras gagal membuat suara.');
+      }
+      currentSoundUrl = URL.createObjectURL(await response.blob());
+      const player = new Audio(currentSoundUrl);
+      currentAudio = player;
+      await new Promise((resolve, reject) => {
+        player.onplay = startTalking;
+        player.onended = resolve;
+        player.onerror = () => reject(new Error('WAV Laras tidak bisa diputar.'));
+        player.play().catch(reject);
+      }).finally(() => { stopSound(); finishTalking(); });
+    }
+    async function speak(text) {
+      stopSound();
+      if (engine.value === 'laras') return speakLaras(text);
+      if (!('speechSynthesis' in window)) { status.textContent = 'Suara tidak tersedia di browser ini.'; return; }
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = 'id-ID';
       utterance.rate = 1.03;
       const voice = speechSynthesis.getVoices().find(v => v.voiceURI === voiceSelect.value) || speechSynthesis.getVoices().find(v => /^id([-_]|$)/i.test(v.lang));
       if (voice) utterance.voice = voice;
-      utterance.onstart = () => { speaking = true; status.textContent = 'Sedang berbicara…'; avatarEvent(true); showTalk(true); mouthTimer = setInterval(() => showTalk(talk.hidden), 170); };
-      utterance.onend = utterance.onerror = () => { speaking = false; lastActivity = Date.now(); clearInterval(mouthTimer); avatarEvent(false); showTalk(false); status.textContent = 'Selesai.'; };
-      speechSynthesis.speak(utterance);
+      await new Promise((resolve, reject) => {
+        utterance.onstart = startTalking;
+        utterance.onend = resolve;
+        utterance.onerror = event => reject(new Error(event.error || 'Browser gagal berbicara.'));
+        speechSynthesis.speak(utterance);
+      }).finally(finishTalking);
     }
     async function answerComment(viewer, comment, idlePrompt = false) {
       const activityAtStart = lastActivity;
       button.disabled = true;
-      speechSynthesis.cancel();
-      clearInterval(mouthTimer);
-      showTalk(false);
-      avatarEvent(false);
+      stopSound();
       answer.textContent = '';
       status.textContent = 'AI sedang menyusun jawaban…';
       try {
@@ -144,7 +228,7 @@
         if (idlePrompt && lastActivity !== activityAtStart) return;
         answer.textContent = data.answer;
         status.textContent = `AI menjawab dalam ${data.seconds || '?'} detik.`;
-        speak(data.answer);
+        await speak(data.answer);
       } catch (err) { status.textContent = `Gagal: ${err.message}`; }
       finally { button.disabled = false; }
     }
