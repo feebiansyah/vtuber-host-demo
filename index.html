@@ -132,6 +132,9 @@
       <label for="idleInterval">Jeda antartopik host (detik)</label>
       <input id="idleInterval" type="number" min="25" max="120" value="40">
       <p class="hint">Awalnya sekitar 40 detik setelah host selesai bicara. Host bisa bertanya, menanggapi suasana game berdasarkan informasi yang tersedia, atau mengajak ngobrol. Komentar, gift, follow, like, dan perubahan skor didahulukan.</p>
+      <p class="hint">Host mengingat beberapa topik dari chat nyata hingga 5 menit dalam sesi ini. Ingatan hanya ada di aplikasi lokal dan hilang saat koneksi LIVE diputus.</p>
+      <button id="forgetChat" type="button">Lupakan obrolan sesi ini</button>
+      <p id="memoryStatus" class="hint" role="status"></p>
       <div id="messages"></div>
     </section>
   </main>
@@ -738,6 +741,17 @@
     }
     setInterval(maybeAnswerPendingChat, 2000);
     const idleInterval = document.getElementById('idleInterval');
+    const memoryStatus = document.getElementById('memoryStatus');
+    document.getElementById('forgetChat').addEventListener('click', async () => {
+      if (button.disabled) { memoryStatus.textContent = 'Tunggu hingga host selesai menyusun jawaban.'; return; }
+      try {
+        const response = await fetch('/api/memory/clear', { method:'POST' });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Gagal melupakan obrolan.');
+        pendingAutoChat = null;
+        memoryStatus.textContent = data.message;
+      } catch (err) { memoryStatus.textContent = `Gagal: ${err.message}`; }
+    });
     const savedIdleInterval = Number(localStorage.getItem('vtuber-idleInterval'));
     if (Number.isSafeInteger(savedIdleInterval) && savedIdleInterval >= 25 && savedIdleInterval <= 120) idleInterval.value = savedIdleInterval;
     idleInterval.addEventListener('change', () => {
