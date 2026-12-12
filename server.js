@@ -98,9 +98,10 @@ function rememberLiveChat(comment) {
   const snippet = cleanSpoken(comment).slice(0, 130);
   if (snippet.length < 8 || /^(?:indonesia|malaysia|1|2)$/i.test(snippet) ||
       /https?:\/\/|www\.|\S+@\S+|(?:\d[\s().-]?){7,}/i.test(snippet) ||
-      !/[a-z]{3}/i.test(snippet) || !validSpokenIndonesian(snippet)) return;
+      !/[a-z]{3}/i.test(snippet) || !validSpokenIndonesian(snippet)) return false;
   recentLiveChat.push({ text:snippet, at:Date.now() });
   if (recentLiveChat.length > 12) recentLiveChat.shift();
+  return true;
 }
 
 function clearConversationMemory() {
@@ -440,6 +441,14 @@ http.createServer((req, res) => {
   if (pathname === '/api/live/connect' && req.method === 'POST') return void connectLive(req, res);
   if (pathname === '/api/live/disconnect' && req.method === 'POST') return void disconnectLive(res);
   if (pathname === '/api/live/status' && req.method === 'GET') return send(res, 200, { username: liveUsername });
+  if (pathname === '/api/memory/preview' && req.method === 'POST') {
+    if (liveConnection) return send(res, 409, { error:'Putuskan koneksi LIVE sebelum memakai simulasi lokal.' });
+    return void readJson(req).then(data => {
+      const comment = String(data.comment || '').trim().slice(0, 300);
+      if (!rememberLiveChat(comment)) return send(res, 400, { error:'Isi komentar biasa minimal 8 karakter; pilihan tim, tautan, dan nomor panjang dilewati.' });
+      send(res, 200, { message:'Komentar contoh disimpan untuk tes lokal.' });
+    }).catch(err => send(res, 400, { error:err.message }));
+  }
   if (pathname === '/api/memory/clear' && req.method === 'POST') {
     if (busy) return send(res, 409, { error:'Tunggu sampai host selesai menjawab.' });
     clearConversationMemory();
