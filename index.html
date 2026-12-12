@@ -30,6 +30,8 @@
     #messages { max-height:180px; overflow:auto; display:grid; gap:7px; margin-top:10px; }
     .message { background:#343248; border-radius:8px; padding:8px; display:flex; align-items:center; justify-content:space-between; gap:8px; }
     .message button { margin:0; padding:7px 9px; white-space:nowrap; }
+    .feedback { margin-top:14px; padding:12px; border:1px solid #504760; border-radius:12px; }
+    .feedback button { margin-right:8px; }
   </style>
 </head>
 <body>
@@ -63,6 +65,16 @@
     <button id="ask">Buat jawaban &amp; bicara</button>
     <div id="status" role="status"></div>
     <p id="answer" aria-live="polite"></p>
+    <section class="feedback">
+      <strong>Bentuk gaya host dari jawaban yang kamu suka</strong>
+      <p class="hint">Simpan contoh setelah menjawab komentar. Contoh disimpan di browser ini, lalu dipakai sebagai acuan saat ada komentar serupa; bobot model tidak berubah.</p>
+      <button id="saveGood" type="button">Simpan jawaban bagus</button>
+      <label for="correction">Atau tulis jawaban yang seharusnya</label>
+      <textarea id="correction" maxlength="220" placeholder="Contoh: Belum nih, masih seru ngobrol sama kalian. Kamu udah ngantuk?"></textarea>
+      <button id="saveCorrection" type="button">Simpan koreksi</button>
+      <button id="clearExamples" type="button">Hapus semua contoh</button>
+      <p id="feedbackStatus" class="hint" role="status"></p>
+    </section>
     <section class="live">
       <h2>Komentar TikTok LIVE</h2>
       <p class="hint">Hubungkan hanya saat akunmu sedang LIVE. Koneksi ini membaca komentar; tidak mengirim chat atau gift.</p>
@@ -87,6 +99,32 @@
     const idleChat = document.getElementById('idleChat');
     const modelSelect = document.getElementById('model');
     const personaInput = document.getElementById('persona');
+    const feedbackStatus = document.getElementById('feedbackStatus');
+    const correction = document.getElementById('correction');
+    let lastAnswered = null;
+    let examples;
+    try { examples = JSON.parse(localStorage.getItem('vtuberExamples') || '[]'); }
+    catch { examples = []; }
+    if (!Array.isArray(examples)) examples = [];
+    function showExampleCount(message = '') { feedbackStatus.textContent = `${message}${message ? ' ' : ''}${examples.length} contoh tersimpan di browser ini.`; }
+    function saveExample(newAnswer) {
+      if (!lastAnswered) { showExampleCount('Buat jawaban komentar dulu.'); return; }
+      const newText = String(newAnswer || '').trim();
+      if (!newText || newText.length > 220) { showExampleCount('Jawaban koreksi masih kosong atau terlalu panjang.'); return; }
+      examples = [{ comment: lastAnswered.comment.slice(0, 120), answer: newText }, ...examples]
+        .filter((item, index, all) => all.findIndex(other => other.comment.toLowerCase() === item.comment.toLowerCase()) === index).slice(0, 12);
+      localStorage.setItem('vtuberExamples', JSON.stringify(examples));
+      correction.value = '';
+      showExampleCount('Contoh disimpan.');
+    }
+    document.getElementById('saveGood').addEventListener('click', () => saveExample(lastAnswered?.answer));
+    document.getElementById('saveCorrection').addEventListener('click', () => saveExample(correction.value));
+    document.getElementById('clearExamples').addEventListener('click', () => {
+      examples = [];
+      localStorage.removeItem('vtuberExamples');
+      showExampleCount('Semua contoh di browser ini dihapus.');
+    });
+    showExampleCount();
     modelSelect.value = localStorage.getItem('vtuberModel') || 'qwen2.5:7b-instruct';
     personaInput.value = localStorage.getItem('vtuberPersona') || personaInput.value;
     modelSelect.addEventListener('change', () => localStorage.setItem('vtuberModel', modelSelect.value));
@@ -214,18 +252,20 @@
     async function answerComment(viewer, comment, idlePrompt = false) {
       const activityAtStart = lastActivity;
       button.disabled = true;
+      if (!idlePrompt) lastAnswered = null;
       stopSound();
       answer.textContent = '';
       status.textContent = 'AI sedang menyusun jawaban…';
       try {
         const response = await fetch('/api/reply', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ game: document.getElementById('game').value, persona: personaInput.value, model: modelSelect.value, viewer, comment, idle: idlePrompt })
+          body: JSON.stringify({ game: document.getElementById('game').value, persona: personaInput.value, model: modelSelect.value, viewer, comment, idle: idlePrompt, examples })
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Tidak bisa menghubungi AI.');
         if (idlePrompt && lastActivity !== activityAtStart) return;
         answer.textContent = data.answer;
+        if (!idlePrompt) lastAnswered = { comment, answer: data.answer };
         status.textContent = `AI menjawab dalam ${data.seconds || '?'} detik.`;
         await speak(data.answer);
       } catch (err) { status.textContent = `Gagal: ${err.message}`; }
