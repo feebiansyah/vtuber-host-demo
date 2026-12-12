@@ -24,11 +24,13 @@ async function readScore(req, res) {
   ocrBusy = true;
   try {
     const input = await readJson(req, 650000);
-    const images = [input.left, input.right].map(image => {
-      const match = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(image);
+    const decodeImage = image => {
+      const match = /^data:image\/(?:jpeg|png);base64,([A-Za-z0-9+/=]+)$/.exec(image);
       if (!match || match[1].length > 300000) throw new Error('Pilih area skor yang kecil dan coba lagi.');
       return Buffer.from(match[1], 'base64');
-    });
+    };
+    const images = [input.left, input.right].map(decodeImage);
+    const backups = [input.leftGray, input.rightGray].map(image => image ? decodeImage(image) : null);
     if (!ocrWorkerPromise) {
       ocrWorkerPromise = require('tesseract.js').createWorker('eng')
         .then(async worker => {
@@ -38,8 +40,11 @@ async function readScore(req, res) {
     }
     const worker = await ocrWorkerPromise;
     const scores = [];
-    for (const image of images) {
-      const { data } = await worker.recognize(image);
+    for (let i = 0; i < images.length; i++) {
+      let { data } = await worker.recognize(images[i]);
+      if ((!/^\d{1,3}$/.test(data.text.trim()) || data.confidence < 50) && backups[i]) {
+        ({ data } = await worker.recognize(backups[i]));
+      }
       const raw = data.text.trim();
       const score = /^\d{1,3}$/.test(raw) && data.confidence >= 50 ? Number(raw) : null;
       scores.push({ score, raw: raw.slice(0, 25), confidence: Math.round(data.confidence) });
@@ -47,7 +52,7 @@ async function readScore(req, res) {
     send(res, 200, { left: scores[0], right: scores[1] });
   } catch (err) {
     console.error('OCR skor:', err.message);
-    send(res, 400, { error: err.message.includes('Cannot find module') ? 'Jalankan setup.bat sekali untuk memasang pembaca skor.' : `Gagal membaca skor: ${err.message}` });
+    send(res, 400, { error: err.message.includes('Cannot find module') ? 'Jalankan setup.bat sekali untuk memasang pembaca skor.' : err.message === 'Pesan terlalu panjang.' ? 'Data gambar terlalu besar. Tarik kotak hanya pada angka skor.' : `Gagal membaca skor: ${err.message}` });
   } finally { ocrBusy = false; }
 }
 
