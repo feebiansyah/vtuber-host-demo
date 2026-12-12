@@ -42,6 +42,16 @@ PREVIEW HOST VTUBER AI (tes lokal)
    dari penonton terakhir. Jika tidak muncul, lihat tiga event like pertama
    di jendela start-host.bat. Semua sapaan otomatis memiliki
    jeda minimal 20 detik dan diabaikan jika antreannya sudah kedaluwarsa.
+   Centang Sapa penonton yang baru follow agar host menyebut nama penonton
+   setelah konektor benar-benar menerima event follow. Event follow yang sama
+   hanya disapa sekali dalam satu koneksi.
+   Host aktif membuka obrolan menyala secara bawaan saat terhubung ke LIVE.
+   Ia mengajukan pertanyaan ringan, membahas game, atau membuka topik baru
+   setelah jeda sekitar 40 detik dari ucapan terakhir. Jeda bisa diatur
+   antara 25 hingga 120 detik di panel. Fitur ini tetap bisa menyala meski
+   Jawab komentar otomatis tidak dicentang. Jika sedang menjawab komentar,
+   menunggu reaksi gift/like/follow, atau membaca perubahan skor, topik
+   spontan ditunda. Matikan centangnya jika host terlalu sering berbicara.
 9. Untuk menampilkan hanya karakter di TikTok LIVE Studio, tambahkan sumber
    Link/Web page beralamat http://127.0.0.1:8787/overlay dan letakkan di
    atas sumber game. Suara diucapkan dari Chrome, jadi Desktop Audio di
@@ -81,7 +91,7 @@ atau gagal sementara. Jika demikian, pilih suara browser sebagai cadangan.
 
 Konektor komentar memakai proyek GitHub TikTok-Live-Connector yang tidak
 resmi. Akun harus sedang LIVE untuk tersambung dan layanan bisa berubah.
-Program ini hanya membaca chat publik, event gift dan like, tidak login ke akun
+Program ini hanya membaca chat publik, event gift, like, dan follow; tidak login ke akun
 TikTok dan tidak mengirim pesan atau gift ke TikTok. Kontrol Chrome harus tetap terbuka
 agar AI dan suara bekerja. Tutup jendela hitam atau tekan Ctrl+C untuk
 menghentikan server. Teks komentar yang dipilih dikirim ke Ollama lokal,
