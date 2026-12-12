@@ -123,7 +123,9 @@
         <label for="bigGift">Gift heboh mulai total koin<input id="bigGift" type="number" min="3" max="999999" value="100"></label>
         <label for="likeGoal">Target like per penonton<input id="likeGoal" type="number" min="10" max="1000" value="50"></label>
       </div>
-      <p class="hint">Ambang gift dihitung dari harga per gift × jumlah gift dalam satu kiriman. Gift di bawah 10 koin disapa santai, mulai 10 lebih antusias, mulai 100 heboh; ubah angkanya di atas. Bila harga tidak tersedia, host tidak menyebut koin. Like dihitung dari event yang diterima per penonton dalam satu rangkaian (jeda maksimal 90 detik).</p>
+      <label for="giftPrices">Harga gift manual (opsional, satu per baris: nama gift = koin per gift)</label>
+      <textarea id="giftPrices" maxlength="2000" placeholder="Rose = 1&#10;TikTok = 1"></textarea>
+      <p class="hint">Isi hanya gift yang Anda tahu harganya dari TikTok. Harga dari event LIVE dipakai lebih dulu; daftar manual mengisi yang kosong. Tingkat reaksi dihitung dari harga satu gift × jumlah gift. Jika harga tetap tidak diketahui, host tidak menyebut koin. Like dihitung per penonton dalam satu rangkaian (jeda maksimal 90 detik).</p>
       <label><input type="checkbox" id="idleChat"> Sapa penonton saat chat sepi (sekitar 2 menit sekali)</label>
       <div id="messages"></div>
     </section>
@@ -498,6 +500,20 @@
     const mediumGift = document.getElementById('mediumGift');
     const bigGift = document.getElementById('bigGift');
     const likeGoal = document.getElementById('likeGoal');
+    const giftPrices = document.getElementById('giftPrices');
+    giftPrices.value = localStorage.getItem('vtuber-giftPrices') || '';
+    giftPrices.addEventListener('input', () => localStorage.setItem('vtuber-giftPrices', giftPrices.value));
+    function manualGiftPrice(name) {
+      const target = String(name || '').trim().toLocaleLowerCase('id');
+      for (const line of giftPrices.value.split(/\r?\n/).slice(0, 60)) {
+        const parts = line.match(/^\s*(.+?)\s*=\s*(\d+)\s*$/);
+        if (parts && parts[1].trim().toLocaleLowerCase('id') === target) {
+          const price = Number(parts[2]);
+          return Number.isSafeInteger(price) && price > 0 && price <= 1000000 ? price : null;
+        }
+      }
+      return null;
+    }
     for (const input of [mediumGift, bigGift, likeGoal]) {
       const saved = Number(localStorage.getItem(`vtuber-${input.id}`));
       if (Number.isSafeInteger(saved) && saved >= Number(input.min) && saved <= Number(input.max)) input.value = saved;
@@ -616,12 +632,15 @@
       }
       if (event.type === 'gift') {
         lastActivity = Date.now();
+        const unitCoins = Number.isSafeInteger(event.unitCoins) && event.unitCoins > 0
+          ? event.unitCoins : manualGiftPrice(event.giftName);
+        const giftEvent = { ...event, totalCoins:unitCoins ? unitCoins * event.count : null };
         const row = document.createElement('div');
         row.className = 'message';
-        row.textContent = `Gift dari @${event.viewer}: ${event.count} ${event.giftName}${event.totalCoins ? ` (${event.totalCoins} koin)` : ' (harga belum tersedia)'}`;
+        row.textContent = `Gift dari @${event.viewer}: ${event.count} ${event.giftName}${giftEvent.totalCoins ? ` (${giftEvent.totalCoins} koin)` : ' (harga belum tersedia)'}`;
         messages.prepend(row);
         while (messages.children.length > 12) messages.lastElementChild.remove();
-        if (autoGifts.checked) enqueueReaction(event);
+        if (autoGifts.checked) enqueueReaction(giftEvent);
         return;
       }
       if (event.type === 'like') {
