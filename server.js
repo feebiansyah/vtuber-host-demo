@@ -297,6 +297,7 @@ async function connectLive(req, res) {
     liveConnection = connection;
     const seenLikeIds = new Map();
     let chatCount = 0;
+    let likeEventCount = 0;
     let websocketMessages = 0;
     connection.on('websocketConnected', () => {
       console.log('TikTok: sambungan WebSocket terbuka.');
@@ -332,7 +333,13 @@ async function connectLive(req, res) {
         if (seenLikeIds.size > 500) seenLikeIds.delete(seenLikeIds.keys().next().value);
       }
       const event = normalizeLike(data);
-      if (event) emit(event);
+      if (event) {
+        likeEventCount++;
+        if (likeEventCount <= 3) console.log(`TikTok: event like dari @${event.viewer}, +${event.count}.`);
+        emit(event);
+      } else if (likeEventCount === 0) {
+        console.log('TikTok: event like diterima, jumlah belum terbaca; kolom:', Object.keys(data || {}).join(', '));
+      }
     });
     connection.on('disconnected', () => {
       if (liveConnection === connection) {
