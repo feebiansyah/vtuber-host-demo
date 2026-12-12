@@ -6,6 +6,7 @@ PREVIEW HOST VTUBER AI (tes lokal)
 3. Pasang Node.js LTS dari https://nodejs.org/en/download jika belum ada.
 4. Pastikan Ollama berjalan dan model qwen2.5:7b-instruct sudah diunduh.
 5. Klik dua kali setup.bat SEKALI untuk memasang konektor komentar.
+   Setelah git pull yang menambah pembaca skor, jalankan setup.bat lagi.
    Ini membutuhkan internet. Setelah selesai, klik start-host.bat.
    Biarkan jendela hitamnya terbuka.
 6. Buka http://127.0.0.1:8787 di Chrome. Ini panel kontrol.
@@ -26,6 +27,21 @@ PREVIEW HOST VTUBER AI (tes lokal)
    Link/Web page beralamat http://127.0.0.1:8787/overlay dan letakkan di
    atas sumber game. Suara diucapkan dari Chrome, jadi Desktop Audio di
    LIVE Studio harus menangkap suara komputer.
+
+MEMBACA SKOR COUNTRY PUSH (OPSIONAL)
+
+1. Di panel Chrome klik Pilih jendela game, lalu pilih jendela game Asure.
+   Ini berbeda dari sumber Window Capture di TikTok LIVE Studio; keduanya
+   menangkap jendela game yang sama. Jangan pilih jendela LIVE Studio.
+2. Klik Tandai skor Indonesia dan tarik kotak kecil tepat pada ANGKA skor
+   di kiri, tanpa ikut memasukkan ikon atau tulisan lain. Ulangi untuk
+   Tandai skor Malaysia di kanan. Klik Baca skor sekarang.
+3. Pembacaan otomatis berjalan tiap 8 detik. Setelah hasil sama dua kali,
+   host boleh memakai skor itu saat bicara tentang game. Jika angka tak
+   terbaca, ulangi penandaan area. Berhenti melihat memutus tangkapan.
+4. Jendela game jangan diminimalkan. Pembaca skor perlu internet sekali
+   untuk mengunduh data OCR bahasa Inggris; gambar area skor diproses lokal.
+   Jika mengganti game atau tata letak, tandai ulang kedua area skor.
 
 SUARA GADIS NEURAL (OPSIONAL)
 
