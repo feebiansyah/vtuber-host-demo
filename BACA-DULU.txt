@@ -86,10 +86,13 @@ MEMBACA HUD COUNTRY PUSH (OPSIONAL)
 1. Di panel Chrome klik Pilih jendela game, lalu pilih jendela game Asure.
    Ini berbeda dari sumber Window Capture di TikTok LIVE Studio; keduanya
    menangkap jendela game yang sama. Jangan pilih jendela LIVE Studio.
-2. Klik Tandai Wins Indonesia dan tarik kotak kecil tepat pada ANGKA Wins
-   di kotak merah bagian atas, tanpa ikon atau tulisan. Ulangi untuk
-   Tandai Wins Malaysia pada kotak biru atas. Jangan tandai angka mobil
-   pendorong di bar bawah. Klik Baca skor sekarang.
+2. Untuk Country Push, dua kotak angka Wins dicari otomatis begitu jendela
+   game dipilih. Klik Baca skor sekarang; pembacaan berikutnya berjalan
+   otomatis tiap 8 detik. Jika kotak otomatis salah atau angka tak terbaca,
+   klik Tandai Wins Indonesia dan tarik kotak kecil pada ANGKA Wins di
+   kotak merah atas. Ulangi untuk Malaysia di kotak biru atas. Jangan
+   tandai angka mobil pendorong di bar bawah. Klik Cari kotak Wins otomatis
+   jika ingin kembali dari penandaan manual. Untuk game lain, tandai manual.
 3. Pembacaan otomatis berjalan tiap 8 detik. Setelah hasil sama dua kali,
    host boleh memakai angka Wins itu saat bicara tentang game. Aplikasi juga
    mencoba membaca angka mobil pendorong di kiri/kanan dan posisi penanda VS

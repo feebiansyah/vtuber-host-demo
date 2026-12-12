@@ -60,8 +60,12 @@ async function readScore(req, res) {
         ({ data } = await worker.recognize(backups[i]));
       }
       const raw = data.text.trim();
-      const score = /^\d{1,3}$/.test(raw) && data.confidence >= 50 ? Number(raw) : null;
-      scores.push({ score, raw: raw.slice(0, 25), confidence: Math.round(data.confidence) });
+      let score = /^\d{1,3}$/.test(raw) && data.confidence >= 50 ? Number(raw) : null;
+      const narrowOne = input.autoWins === true && i < 2 &&
+        (i === 0 ? input.leftHint : input.rightHint) === 1;
+      if (score === null && narrowOne) score = 1;
+      scores.push({ score, raw: (narrowOne && score === 1 ? '1' : raw).slice(0, 25),
+        confidence:score === 1 && narrowOne ? Math.max(70, Math.round(data.confidence)) : Math.round(data.confidence) });
     }
     send(res, 200, { left: scores[0], right: scores[1], countLeft: scores[2] || null, countRight: scores[3] || null });
   } catch (err) {

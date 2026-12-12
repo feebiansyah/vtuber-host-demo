@@ -33,3 +33,64 @@ function readHudBar(pixels, width, height) {
 }
 
 if (typeof module !== 'undefined') module.exports = { readHudBar };
+
+// Locate the two white Wins numerals in Country Push's red and blue panels.
+// Works from the captured game frame, including a window title bar offset.
+function findWinBoxes(pixels, width, height) {
+  if (!pixels || width < 500 || height < 120 || pixels.length < width * height * 4) return null;
+  const scale = width / 1917;
+  const redX = Math.round(width * 0.10);
+  let top = -1;
+  for (let y = 0; y < Math.min(height * 0.7, width * 0.22); y++) {
+    const i = (y * width + redX) * 4;
+    if (pixels[i] > 85 && pixels[i + 1] < 100 && pixels[i] > pixels[i + 2] * 1.5) { top = y; break; }
+  }
+  if (top < 0) return null;
+  const y0 = Math.max(0, Math.round(top + 40 * scale));
+  const y1 = Math.min(height, Math.round(top + 115 * scale));
+  const locate = (from, to) => {
+    const x0 = Math.round(width * from), x1 = Math.round(width * to);
+    const visited = new Uint8Array((x1 - x0) * (y1 - y0));
+    const white = (x, y) => {
+      const i = (y * width + x) * 4;
+      return pixels[i] >= 210 && pixels[i + 1] >= 210 && pixels[i + 2] >= 210 && pixels[i + 3] >= 200;
+    };
+    const groups = [];
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      const offset = (y - y0) * (x1 - x0) + x - x0;
+      if (visited[offset] || !white(x, y)) continue;
+      const queue = [offset]; visited[offset] = 1;
+      let count = 0, minX = x, maxX = x, minY = y, maxY = y;
+      for (let at = 0; at < queue.length; at++) {
+        const p = queue[at], px = x0 + p % (x1 - x0), py = y0 + Math.floor(p / (x1 - x0));
+        count++; minX = Math.min(minX, px); maxX = Math.max(maxX, px);
+        minY = Math.min(minY, py); maxY = Math.max(maxY, py);
+        for (const [nx, ny] of [[px-1,py],[px+1,py],[px,py-1],[px,py+1]]) {
+          if (nx < x0 || nx >= x1 || ny < y0 || ny >= y1) continue;
+          const next = (ny - y0) * (x1 - x0) + nx - x0;
+          if (!visited[next] && white(nx, ny)) { visited[next] = 1; queue.push(next); }
+        }
+      }
+      if (count > 20 * scale * scale && maxY - minY > 15 * scale)
+        groups.push({ count, minX, maxX, minY, maxY });
+    }
+    groups.sort((a, b) => b.count - a.count);
+    const main = groups[0];
+    if (!main || main.count < 200 * scale * scale || main.maxY - main.minY < 30 * scale) return null;
+    const sameLine = groups.filter(g => g.count > main.count * 0.16 &&
+      g.maxY - g.minY > (main.maxY - main.minY) * 0.6 &&
+      Math.abs((g.minY + g.maxY) - (main.minY + main.maxY)) < 22 * scale &&
+      Math.abs((g.minX + g.maxX) - (main.minX + main.maxX)) < 140 * scale);
+    const minX = Math.min(...sameLine.map(g => g.minX)), maxX = Math.max(...sameLine.map(g => g.maxX));
+    const minY = Math.min(...sameLine.map(g => g.minY)), maxY = Math.max(...sameLine.map(g => g.maxY));
+    const margin = Math.max(4, Math.round(9 * scale));
+    const boxX = Math.max(0, minX - margin), boxY = Math.max(0, minY - margin);
+    return { x:boxX, y:boxY, w:Math.min(width - boxX, maxX - minX + 1 + margin * 2),
+      h:Math.min(height - boxY, maxY - minY + 1 + margin * 2),
+      oneHint:sameLine.length === 1 && (maxX - minX + 1) / (maxY - minY + 1) < 0.62 ? 1 : null };
+  };
+  const left = locate(0.10, 0.17), right = locate(0.83, 0.90);
+  return left && right ? { left, right } : null;
+}
+
+if (typeof module !== 'undefined') module.exports.findWinBoxes = findWinBoxes;

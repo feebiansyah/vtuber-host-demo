@@ -56,9 +56,10 @@
     <button id="previewSurprised" type="button">Coba ekspresi kaget</button>
     <section class="screen">
       <h2>Lihat pertandingan dari jendela game</h2>
-      <p class="hint">Klik Pilih jendela game, lalu pilih jendela Asure yang sama seperti sumber di LIVE Studio. Tarik kotak kecil tepat di angka Wins pada kotak Indonesia dan Malaysia di bagian atas, bukan angka mobil di bawahnya. Jangan pilih jendela LIVE Studio.</p>
+      <p class="hint">Pilih jendela Asure yang sama seperti sumber di LIVE Studio. Untuk Country Push, kotak Wins dicari otomatis. Jika kotaknya salah atau angka tak terbaca, tandai manual angka Wins di bagian atas. Jangan pilih jendela LIVE Studio.</p>
       <button id="pickGame" type="button">Pilih jendela game</button>
       <button id="stopGame" type="button" disabled>Berhenti melihat</button>
+      <button id="autoWins" type="button" disabled>Cari kotak Wins otomatis</button>
       <button id="markLeft" type="button" disabled>Tandai Wins Indonesia</button>
       <button id="markRight" type="button" disabled>Tandai Wins Malaysia</button>
       <button id="readScores" type="button" disabled>Baca skor sekarang</button>
@@ -172,6 +173,7 @@
     const screenPreview = document.getElementById('screenPreview');
     const screenStatus = document.getElementById('screenStatus');
     const scoreAreas = { left:null, right:null };
+    let manualWins = false;
     let screenStream = null;
     let selectingScore = null;
     let dragStart = null;
@@ -216,9 +218,10 @@
     function updateScoreButtons() {
       const active = Boolean(screenStream);
       document.getElementById('stopGame').disabled = !active;
+      document.getElementById('autoWins').disabled = !active;
       document.getElementById('markLeft').disabled = !active;
       document.getElementById('markRight').disabled = !active;
-      document.getElementById('readScores').disabled = !active || !scoreAreas.left || !scoreAreas.right || readingScore;
+      document.getElementById('readScores').disabled = !active || readingScore || (manualWins && (!scoreAreas.left || !scoreAreas.right));
       document.getElementById('sayScores').disabled = (!activeScores() && !activeScene()) || readingScore;
     }
     function stopGameCapture() {
@@ -229,6 +232,7 @@
       selectingScore = null;
       dragStart = null;
       tentativeArea = null;
+      manualWins = false;
       scoreAreas.left = scoreAreas.right = null;
       resetScores();
       updateScoreButtons();
@@ -250,6 +254,27 @@
         ctx.strokeRect(tentativeArea.x, tentativeArea.y, tentativeArea.w, tentativeArea.h);
       }
     }
+    function isCountryPush() { return /country\s*push/i.test(document.getElementById('game').value); }
+    function detectWinAreas() {
+      const w = screenVideo.videoWidth, h = screenVideo.videoHeight;
+      const topH = Math.min(h, Math.round(w * 0.17));
+      const canvas = document.createElement('canvas');
+      canvas.width = w; canvas.height = topH;
+      const ctx = canvas.getContext('2d', { willReadFrequently:true });
+      ctx.drawImage(screenVideo, 0, 0, w, topH, 0, 0, w, topH);
+      return findWinBoxes(ctx.getImageData(0, 0, w, topH).data, w, topH);
+    }
+    function setAutoWins() {
+      manualWins = false;
+      const boxes = isCountryPush() ? detectWinAreas() : null;
+      scoreAreas.left = boxes?.left || null;
+      scoreAreas.right = boxes?.right || null;
+      drawScoreAreas();
+      resetScores();
+      updateScoreButtons();
+      screenStatus.textContent = boxes ? 'Kotak Wins ditemukan otomatis. Klik Baca skor sekarang; tandai manual bila posisinya keliru.'
+        : 'Kotak Wins belum ditemukan. Pastikan jendela Country Push terlihat, atau tandai kedua angka Wins manual.';
+    }
     document.getElementById('pickGame').addEventListener('click', async () => {
       if (!navigator.mediaDevices?.getDisplayMedia) { screenStatus.textContent = 'Browser ini tidak mendukung pemilihan jendela game.'; return; }
       try {
@@ -262,16 +287,18 @@
         screenCanvas.width = screenVideo.videoWidth;
         screenCanvas.height = screenVideo.videoHeight;
         screenPreview.hidden = false;
-        screenStatus.textContent = 'Jendela terbuka. Tandai angka Wins Indonesia di kotak merah atas, lalu Wins Malaysia di kotak biru atas.';
-        updateScoreButtons();
+        setAutoWins();
       } catch (err) { screenStatus.textContent = `Gagal memilih jendela: ${err.message}`; }
     });
     document.getElementById('stopGame').addEventListener('click', stopGameCapture);
+    document.getElementById('autoWins').addEventListener('click', setAutoWins);
     for (const [buttonId, side] of [['markLeft','left'],['markRight','right']]) {
       document.getElementById(buttonId).addEventListener('click', () => {
+        if (!manualWins) { scoreAreas.left = scoreAreas.right = null; manualWins = true; resetScores(); }
         selectingScore = side;
         tentativeArea = null;
         drawScoreAreas();
+        updateScoreButtons();
         screenStatus.textContent = `Tarik kotak tepat pada angka Wins ${side === 'left' ? 'Indonesia (merah)' : 'Malaysia (biru)'} di bagian atas.`;
       });
     }
@@ -341,18 +368,31 @@
       return readHudBar(ctx.getImageData(0, 0, w, 11).data, w, 11);
     }
     async function readGameScores() {
-      if (readingScore || !screenStream || !scoreAreas.left || !scoreAreas.right || !screenVideo.videoWidth) return;
+      if (readingScore || !screenStream || !screenVideo.videoWidth || (manualWins && (!scoreAreas.left || !scoreAreas.right))) return;
       readingScore = true;
       updateScoreButtons();
       const stream = screenStream;
       screenStatus.textContent = 'Sedang membaca dua angka skor…';
       try {
-        const countryPush = document.getElementById('extraHud').checked && /country\s*push/i.test(document.getElementById('game').value);
+        if (!manualWins) {
+          const boxes = isCountryPush() ? detectWinAreas() : null;
+          scoreAreas.left = boxes?.left || null;
+          scoreAreas.right = boxes?.right || null;
+          drawScoreAreas();
+          if (!boxes) {
+            resetScores();
+            screenStatus.textContent = 'Kotak Wins otomatis belum ditemukan. Pilih Country Push atau tandai kedua angka Wins manual.';
+            return;
+          }
+        }
+        const countryPush = document.getElementById('extraHud').checked && isCountryPush();
         const bar = countryPush ? currentBar() : null;
         const cars = countryPush ? carAreas() : null;
         const response = await fetch('/api/game/score', { method:'POST',headers:{'Content-Type':'application/json'},
           body:JSON.stringify({left:scoreImage(scoreAreas.left),right:scoreImage(scoreAreas.right),
             leftGray:scoreImage(scoreAreas.left,true),rightGray:scoreImage(scoreAreas.right,true),
+            autoWins:!manualWins,leftHint:manualWins ? null : scoreAreas.left.oneHint,
+            rightHint:manualWins ? null : scoreAreas.right.oneHint,
             ...(cars ? { countLeft:scoreImage(cars.left),countRight:scoreImage(cars.right),
               countLeftGray:scoreImage(cars.left,true),countRightGray:scoreImage(cars.right,true) } : {})}) });
         const data = await response.json();
@@ -395,7 +435,8 @@
         const carText = verifiedCars ? ` Mobil pendorong ${verifiedCars.indonesia}-${verifiedCars.malaysia}.` : '';
         const winsText = winsReadable
           ? `Terbaca Wins Indonesia ${data.left.score}, Malaysia ${data.right.score}. ${candidateCount >= 2 ? 'Terverifikasi.' : 'Menunggu satu pembacaan sama lagi.'}`
-          : 'Angka Wins belum jelas. Tandai ulang kotak angka Wins di bagian atas.';
+          : manualWins ? 'Angka Wins belum jelas. Tandai ulang kotak manual tepat pada angka Wins.'
+            : 'Angka Wins otomatis belum jelas. Tandai kedua angka Wins manual jika tetap gagal.';
         screenStatus.textContent = `${winsText}${barText}${carText}`;
       } catch (err) { resetScores(); if (stream === screenStream) screenStatus.textContent = err.message; }
       finally { readingScore = false; updateScoreButtons(); }
