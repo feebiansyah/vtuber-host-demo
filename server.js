@@ -155,6 +155,7 @@ async function reply(req, res) {
         ? `Skor yang terbaca di layar saat ini: Indonesia ${input.scores.indonesia}, Malaysia ${input.scores.malaysia}. Angka ini bisa keliru jika OCR salah; jangan menyebut perubahan atau kejadian yang tidak terlihat.` : '';
     const model = MODELS.has(input.model) ? input.model : DEFAULT_MODEL;
     const idle = input.idle === true;
+    const gameEvent = idle && input.event === true;
     const gameRelated = idle || isGameComment(comment);
     if (!comment || !game) return send(res, 400, { error: 'Isi komentar dan keterangan game dahulu.' });
     const historyKey = viewer.toLowerCase();
@@ -209,7 +210,9 @@ async function reply(req, res) {
             messages: [
               { role: 'system', content: system },
               { role: 'user', content: idle
-                ? `Buat ucapan pendek untuk menghidupkan LIVE tanpa mengaku menanggapi komentar. Tema: ${comment}\nBeberapa ucapan host terakhir yang tidak boleh diulang: ${recentAnswers.slice(-3).join(' | ')}${attempt ? '\nTulis ulang hanya dalam bahasa Indonesia dengan huruf Latin.' : ''}`
+                ? gameEvent
+                  ? `Layar game baru menunjukkan perubahan angka kemenangan: ${comment} Bereaksi spontan seperti host LIVE dalam satu kalimat singkat. Jangan mengarang alasan perubahan, aksi bus, hadiah, atau nama penonton. Ucapan terakhir yang tidak boleh diulang: ${recentAnswers.slice(-3).join(' | ')}${attempt ? '\nTulis ulang dalam bahasa Indonesia.' : ''}`
+                  : `Buat ucapan pendek untuk menghidupkan LIVE tanpa mengaku menanggapi komentar. Tema: ${comment}\nBeberapa ucapan host terakhir yang tidak boleh diulang: ${recentAnswers.slice(-3).join(' | ')}${attempt ? '\nTulis ulang hanya dalam bahasa Indonesia dengan huruf Latin.' : ''}`
                 : `${context ? `Obrolan sebelumnya dengan penonton ini:\n${context}\n` : ''}${gameRelated ? `Beberapa ucapan host terakhir yang tidak boleh diulang: ${recentAnswers.slice(-3).join(' | ')}\n` : ''}Penonton bernama ${viewer} menulis: ${comment}\nBalas komentar terakhir ini secara langsung.${attempt ? ' Jawaban sebelumnya melenceng atau bukan bahasa Indonesia; tulis ulang tanpa mengalihkan ke game.' : ''}` }
             ]
           }),
@@ -226,7 +229,8 @@ async function reply(req, res) {
     const candidate = cleanSpoken(data.message?.content);
     const answer = addressesComment(candidate, comment, gameRelated, idle, viewer)
       ? candidate
-      : idle ? 'Yuk, ikut main bareng aku dan tulis pilihanmu di chat!'
+      : gameEvent ? 'Wah, angka kemenangannya berubah, pertandingan makin seru!'
+        : idle ? 'Yuk, ikut main bareng aku dan tulis pilihanmu di chat!'
         : !gameRelated && /ngantuk|tidur/i.test(comment) ? 'Belum nih, masih asyik ngobrol. Kamu sendiri udah ngantuk?'
         : !gameRelated && asksViewerName(comment) ? `Aku panggil kamu ${safeViewerName(viewer)} ya?`
         : !gameRelated && /makan|lapar|kenyang/i.test(comment) ? 'Belum nih, tadi keasyikan di sini. Kamu udah makan apa?'
