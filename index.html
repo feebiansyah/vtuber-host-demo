@@ -51,7 +51,7 @@
   <main>
     <h1>Preview Host VTuber AI</h1>
     <p class="hint">Host AI untuk komentar TikTok LIVE. Suara keluar dari browser ini dan perlu ditangkap sebagai audio speaker di LIVE Studio.</p>
-    <div class="stage"><div class="avatar"><img id="idle" src="diam.png" alt="VTuber diam"><img id="talk" src="bicara.png" alt="VTuber berbicara" hidden><img id="happy" src="senang.webp" alt="VTuber tertawa" hidden><img id="surprised" src="kaget.webp" alt="VTuber kaget" hidden></div></div>
+    <div class="stage"><div class="avatar"><img id="idle" src="diam.png" alt="VTuber diam"><img id="talk" src="bicara.png" alt="VTuber berbicara" hidden><img id="happy" src="senang.webp" alt="VTuber tertawa" hidden><img id="happyClosed" src="senang-diam.webp" alt="VTuber tersenyum" hidden><img id="surprised" src="kaget.webp" alt="VTuber kaget" hidden><img id="surprisedClosed" src="kaget-diam.webp" alt="VTuber kaget diam" hidden></div></div>
     <button id="previewHappy" type="button">Coba ekspresi senang</button>
     <button id="previewSurprised" type="button">Coba ekspresi kaget</button>
     <section class="screen">
@@ -156,7 +156,9 @@
     const idle = document.getElementById('idle');
     const talk = document.getElementById('talk');
     const happy = document.getElementById('happy');
+    const happyClosed = document.getElementById('happyClosed');
     const surprised = document.getElementById('surprised');
+    const surprisedClosed = document.getElementById('surprisedClosed');
     const status = document.getElementById('status');
     const answer = document.getElementById('answer');
     const button = document.getElementById('ask');
@@ -546,11 +548,11 @@
       fetch('/api/avatar', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({speaking, mood:currentMood}) }).catch(() => {});
     }
     function showFace(face) {
-      for (const image of [idle, talk, happy, surprised]) image.hidden = image !== face;
+      for (const image of [idle, talk, happy, happyClosed, surprised, surprisedClosed]) image.hidden = image !== face;
     }
     function showTalk(on) {
-      if (currentMood === 'hype') return showFace(surprised);
-      if (currentMood === 'excited') return showFace(happy);
+      if (currentMood === 'hype') return showFace(on ? surprised : surprisedClosed);
+      if (currentMood === 'excited') return showFace(on ? happy : happyClosed);
       showFace(on ? talk : idle);
     }
     function resetExpression() {
@@ -574,7 +576,8 @@
       document.querySelector('.avatar').dataset.mood = currentMood;
       avatarEvent(true);
       showTalk(true);
-      if (currentMood === 'normal') mouthTimer = setInterval(() => showTalk(talk.hidden), 170);
+      let mouthOpen = true;
+      mouthTimer = setInterval(() => { mouthOpen = !mouthOpen; showTalk(mouthOpen); }, 170);
     }
     function finishTalking() {
       speaking = false;
@@ -584,7 +587,7 @@
       avatarEvent(false);
       if (currentMood === 'normal') resetExpression();
       else {
-        showFace(currentMood === 'hype' ? surprised : happy);
+        showFace(currentMood === 'hype' ? surprisedClosed : happyClosed);
         expressionTimer = setTimeout(resetExpression, 1600);
       }
       status.textContent = 'Selesai.';
@@ -594,7 +597,7 @@
       clearTimeout(expressionTimer);
       currentMood = mood;
       document.querySelector('.avatar').dataset.mood = mood;
-      showFace(mood === 'hype' ? surprised : happy);
+      showFace(mood === 'hype' ? surprisedClosed : happyClosed);
       avatarEvent(false);
       expressionTimer = setTimeout(resetExpression, 1600);
     }

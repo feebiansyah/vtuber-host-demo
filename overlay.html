@@ -15,22 +15,24 @@
   </style>
 </head>
 <body>
-  <div class="avatar"><img id="idle" src="/diam.png" alt=""><img id="talk" src="/bicara.png" alt="" hidden><img id="happy" src="/senang.webp" alt="" hidden><img id="surprised" src="/kaget.webp" alt="" hidden></div>
+  <div class="avatar"><img id="idle" src="/diam.png" alt=""><img id="talk" src="/bicara.png" alt="" hidden><img id="happy" src="/senang.webp" alt="" hidden><img id="happyClosed" src="/senang-diam.webp" alt="" hidden><img id="surprised" src="/kaget.webp" alt="" hidden><img id="surprisedClosed" src="/kaget-diam.webp" alt="" hidden></div>
   <script>
     const avatar = document.querySelector('.avatar');
     const idle = document.getElementById('idle');
     const talk = document.getElementById('talk');
     const happy = document.getElementById('happy');
+    const happyClosed = document.getElementById('happyClosed');
     const surprised = document.getElementById('surprised');
+    const surprisedClosed = document.getElementById('surprisedClosed');
     let timer;
     let linger;
     let mood = 'normal';
     function showFace(face) {
-      for (const image of [idle, talk, happy, surprised]) image.hidden = image !== face;
+      for (const image of [idle, talk, happy, happyClosed, surprised, surprisedClosed]) image.hidden = image !== face;
     }
     function showTalk(on) {
-      if (mood === 'hype') return showFace(surprised);
-      if (mood === 'excited') return showFace(happy);
+      if (mood === 'hype') return showFace(on ? surprised : surprisedClosed);
+      if (mood === 'excited') return showFace(on ? happy : happyClosed);
       showFace(on ? talk : idle);
     }
     function reset() { mood = 'normal'; avatar.dataset.mood = mood; showFace(idle); }
@@ -44,10 +46,11 @@
       avatar.dataset.mood = mood;
       if (event.speaking) {
         showTalk(true);
-        if (mood === 'normal') timer = setInterval(() => showTalk(talk.hidden), 170);
+        let mouthOpen = true;
+        timer = setInterval(() => { mouthOpen = !mouthOpen; showTalk(mouthOpen); }, 170);
       } else if (mood === 'normal') reset();
       else {
-        showFace(mood === 'hype' ? surprised : happy);
+        showFace(mood === 'hype' ? surprisedClosed : happyClosed);
         linger = setTimeout(reset, 1600);
       }
     };
