@@ -32,6 +32,11 @@
     .message button { margin:0; padding:7px 9px; white-space:nowrap; }
     .feedback { margin-top:14px; padding:12px; border:1px solid #504760; border-radius:12px; }
     .feedback button { margin-right:8px; }
+    .screen { margin-top:20px; padding:16px; background:#272638; border:1px solid #504760; border-radius:12px; }
+    .screen h2 { margin:0 0 5px; font-size:18px; }
+    .screen button { margin-right:8px; }
+    .screen canvas { display:block; width:100%; height:auto; margin-top:12px; border:1px solid #6f6487; border-radius:8px; cursor:crosshair; }
+    .screen canvas[hidden] { display:none; }
   </style>
 </head>
 <body>
@@ -39,6 +44,19 @@
     <h1>Preview Host VTuber AI</h1>
     <p class="hint">Host AI untuk komentar TikTok LIVE. Suara keluar dari browser ini dan perlu ditangkap sebagai audio speaker di LIVE Studio.</p>
     <div class="stage"><div class="avatar"><img id="idle" src="diam.png" alt="VTuber diam"><img id="talk" src="bicara.png" alt="VTuber berbicara" hidden></div></div>
+    <section class="screen">
+      <h2>Lihat skor dari jendela game</h2>
+      <p class="hint">Klik Pilih jendela game, lalu pilih jendela Asure yang sama seperti sumber di LIVE Studio. Tarik kotak kecil tepat di angka skor merah dan biru. Jangan pilih jendela LIVE Studio.</p>
+      <button id="pickGame" type="button">Pilih jendela game</button>
+      <button id="stopGame" type="button" disabled>Berhenti melihat</button>
+      <button id="markLeft" type="button" disabled>Tandai skor Indonesia</button>
+      <button id="markRight" type="button" disabled>Tandai skor Malaysia</button>
+      <button id="readScores" type="button" disabled>Baca skor sekarang</button>
+      <label><input id="autoScores" type="checkbox" checked> Baca otomatis setiap 8 detik</label>
+      <p class="hint" id="screenStatus" role="status">Belum memilih jendela game.</p>
+      <video id="screenVideo" autoplay muted playsinline hidden></video>
+      <canvas id="screenCanvas" hidden></canvas>
+    </section>
     <label for="game">Fakta game (ubah jika kamu memakai game lain)</label>
     <textarea id="game">Country Push. Penonton mengetik indonesia atau malaysia untuk memilih tim. Like dan gift memicu event bus sesuai aturan yang ditampilkan di game. Jangan menyebut angka atau efek gift yang belum diberikan.</textarea>
     <label for="persona">Gaya host (boleh diubah)</label>
@@ -104,6 +122,139 @@
     const hostNameInput = document.getElementById('hostName');
     const feedbackStatus = document.getElementById('feedbackStatus');
     const correction = document.getElementById('correction');
+    const screenVideo = document.getElementById('screenVideo');
+    const screenCanvas = document.getElementById('screenCanvas');
+    const screenStatus = document.getElementById('screenStatus');
+    const scoreAreas = { left:null, right:null };
+    let screenStream = null;
+    let selectingScore = null;
+    let dragStart = null;
+    let tentativeArea = null;
+    let readingScore = false;
+    let candidateScore = null;
+    let candidateCount = 0;
+    let verifiedScore = null;
+    function activeScores() { return verifiedScore && Date.now() - verifiedScore.at < 45000 ? verifiedScore : null; }
+    function resetScores() { candidateScore = null; candidateCount = 0; verifiedScore = null; }
+    function updateScoreButtons() {
+      const active = Boolean(screenStream);
+      document.getElementById('stopGame').disabled = !active;
+      document.getElementById('markLeft').disabled = !active;
+      document.getElementById('markRight').disabled = !active;
+      document.getElementById('readScores').disabled = !active || !scoreAreas.left || !scoreAreas.right || readingScore;
+    }
+    function stopGameCapture() {
+      if (screenStream) screenStream.getTracks().forEach(track => track.stop());
+      screenStream = null;
+      screenVideo.srcObject = null;
+      screenCanvas.hidden = true;
+      selectingScore = null;
+      scoreAreas.left = scoreAreas.right = null;
+      resetScores();
+      updateScoreButtons();
+      screenStatus.textContent = 'Pembacaan game dihentikan.';
+    }
+    function drawGamePreview() {
+      if (!screenStream || !screenVideo.videoWidth) return;
+      const ctx = screenCanvas.getContext('2d');
+      ctx.drawImage(screenVideo, 0, 0, screenCanvas.width, screenCanvas.height);
+      for (const [side, area] of Object.entries({ ...scoreAreas, [selectingScore]:tentativeArea })) {
+        if (!area) continue;
+        ctx.strokeStyle = side === 'left' ? '#ff426a' : '#68a0ff';
+        ctx.lineWidth = Math.max(2, screenCanvas.width / 320);
+        ctx.strokeRect(area.x, area.y, area.w, area.h);
+      }
+    }
+    setInterval(drawGamePreview, 350);
+    document.getElementById('pickGame').addEventListener('click', async () => {
+      if (!navigator.mediaDevices?.getDisplayMedia) { screenStatus.textContent = 'Browser ini tidak mendukung pemilihan jendela game.'; return; }
+      try {
+        const stream = await navigator.mediaDevices.getDisplayMedia({ video:{ frameRate:1 }, audio:false });
+        stopGameCapture();
+        screenStream = stream;
+        screenVideo.srcObject = stream;
+        stream.getVideoTracks()[0].addEventListener('ended', () => { if (screenStream === stream) stopGameCapture(); });
+        await screenVideo.play();
+        screenCanvas.width = screenVideo.videoWidth;
+        screenCanvas.height = screenVideo.videoHeight;
+        screenCanvas.hidden = false;
+        screenStatus.textContent = 'Jendela terbuka. Klik Tandai skor Indonesia, lalu tarik kotak pada angka skor merah. Ulangi untuk Malaysia.';
+        updateScoreButtons();
+      } catch (err) { screenStatus.textContent = `Gagal memilih jendela: ${err.message}`; }
+    });
+    document.getElementById('stopGame').addEventListener('click', stopGameCapture);
+    for (const [buttonId, side] of [['markLeft','left'],['markRight','right']]) {
+      document.getElementById(buttonId).addEventListener('click', () => {
+        selectingScore = side;
+        tentativeArea = null;
+        screenStatus.textContent = `Tarik kotak di angka skor ${side === 'left' ? 'Indonesia (merah)' : 'Malaysia (biru)'}.`;
+      });
+    }
+    function canvasPoint(event) {
+      const rect = screenCanvas.getBoundingClientRect();
+      return { x:Math.max(0,Math.min(screenCanvas.width,(event.clientX-rect.left)*screenCanvas.width/rect.width)),
+        y:Math.max(0,Math.min(screenCanvas.height,(event.clientY-rect.top)*screenCanvas.height/rect.height)) };
+    }
+    screenCanvas.addEventListener('pointerdown', event => {
+      if (!selectingScore || !screenStream) return;
+      dragStart = canvasPoint(event);
+      screenCanvas.setPointerCapture(event.pointerId);
+    });
+    screenCanvas.addEventListener('pointermove', event => {
+      if (!dragStart || !selectingScore) return;
+      const end = canvasPoint(event);
+      tentativeArea = { x:Math.min(dragStart.x,end.x), y:Math.min(dragStart.y,end.y), w:Math.abs(end.x-dragStart.x), h:Math.abs(end.y-dragStart.y) };
+    });
+    screenCanvas.addEventListener('pointerup', event => {
+      if (!dragStart || !selectingScore) return;
+      const end = canvasPoint(event);
+      const area = { x:Math.floor(Math.min(dragStart.x,end.x)), y:Math.floor(Math.min(dragStart.y,end.y)),
+        w:Math.ceil(Math.abs(end.x-dragStart.x)), h:Math.ceil(Math.abs(end.y-dragStart.y)) };
+      dragStart = null;
+      if (area.w < 8 || area.h < 8) { screenStatus.textContent = 'Kotaknya terlalu kecil. Coba tarik lagi tepat di angka skor.'; return; }
+      scoreAreas[selectingScore] = area;
+      selectingScore = null;
+      tentativeArea = null;
+      resetScores();
+      updateScoreButtons();
+      screenStatus.textContent = scoreAreas.left && scoreAreas.right ? 'Dua angka skor sudah ditandai. Klik Baca skor sekarang.' : 'Area pertama tersimpan. Tandai angka skor tim lainnya.';
+    });
+    function scoreImage(area) {
+      const canvas = document.createElement('canvas');
+      const factor = Math.min(3, 800 / Math.max(area.w,area.h));
+      canvas.width = Math.max(1,Math.ceil(area.w * factor));
+      canvas.height = Math.max(1,Math.ceil(area.h * factor));
+      canvas.getContext('2d').drawImage(screenVideo,area.x,area.y,area.w,area.h,0,0,canvas.width,canvas.height);
+      return canvas.toDataURL('image/png');
+    }
+    async function readGameScores() {
+      if (readingScore || !screenStream || !scoreAreas.left || !scoreAreas.right || !screenVideo.videoWidth) return;
+      readingScore = true;
+      updateScoreButtons();
+      const stream = screenStream;
+      screenStatus.textContent = 'Sedang membaca dua angka skor…';
+      try {
+        const response = await fetch('/api/game/score', { method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({left:scoreImage(scoreAreas.left),right:scoreImage(scoreAreas.right)}) });
+        const data = await response.json();
+        if (stream !== screenStream) return;
+        if (!response.ok) throw new Error(data.error || 'Pembaca skor gagal.');
+        if (data.left.score === null || data.right.score === null) {
+          resetScores();
+          screenStatus.textContent = `Angka belum jelas (kiri: ${data.left.raw || '-'}, kanan: ${data.right.raw || '-'}). Tandai ulang kotak tepat pada angka skor.`;
+          return;
+        }
+        const key = `${data.left.score}:${data.right.score}`;
+        candidateCount = key === candidateScore ? candidateCount + 1 : 1;
+        candidateScore = key;
+        verifiedScore = candidateCount >= 2 ? { indonesia:data.left.score, malaysia:data.right.score, at:Date.now() } : null;
+        screenStatus.textContent = `Terbaca Indonesia ${data.left.score}, Malaysia ${data.right.score}. ${candidateCount >= 2 ? 'Sudah terverifikasi; host boleh memakai skor ini.' : 'Menunggu satu pembacaan sama lagi.'}`;
+      } catch (err) { resetScores(); if (stream === screenStream) screenStatus.textContent = `Gagal membaca skor: ${err.message}`; }
+      finally { readingScore = false; updateScoreButtons(); }
+    }
+    document.getElementById('readScores').addEventListener('click', readGameScores);
+    setInterval(() => { if (document.getElementById('autoScores').checked) readGameScores(); },8000);
+    document.getElementById('game').addEventListener('input', resetScores);
     let lastAnswered = null;
     let examples;
     try { examples = JSON.parse(localStorage.getItem('vtuberExamples') || '[]'); }
@@ -264,7 +415,7 @@
       try {
         const response = await fetch('/api/reply', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ game: document.getElementById('game').value, persona: personaInput.value, hostName: hostNameInput.value, model: modelSelect.value, viewer, comment, idle: idlePrompt, examples })
+          body: JSON.stringify({ game: document.getElementById('game').value, persona: personaInput.value, hostName: hostNameInput.value, model: modelSelect.value, viewer, comment, idle: idlePrompt, examples, scores:activeScores() })
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Tidak bisa menghubungi AI.');
