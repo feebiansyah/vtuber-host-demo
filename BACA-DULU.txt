@@ -19,6 +19,22 @@ PREVIEW HOST VTUBER AI (tes lokal)
    atas sumber game. Suara diucapkan dari Chrome, jadi Desktop Audio di
    LIVE Studio harus menangkap suara komputer.
 
+SUARA LARAS (OPSIONAL)
+
+1. Ekstrak paket resmi Laras desktop Windows ke satu folder dan siapkan
+   rekaman referensi WAV yang sudah kamu uji di aplikasi Laras.
+2. Di panel kontrol VTuber, pilih Mesin suara: Laras dengan rekaman referensi.
+3. Isi lokasi lengkap laras-desktop.exe dan lokasi rekaman referensi WAV.
+   Contoh: C:\Laras\laras-desktop.exe dan C:\Laras\data\ref\suara.wav.
+   Bila model tidak ditemukan otomatis, isi folder model yang berisi config.json.
+4. Klik Dengar contoh suara sebelum mengaktifkan jawaban otomatis.
+   Suara tetap keluar dari Chrome; pastikan speaker audio ditangkap LIVE Studio.
+
+Mode perintah Laras memuat model lagi untuk setiap jawaban. Respons bisa lebih
+lambat dari tombol Buat suara di aplikasi desktop yang menyimpan model di RAM.
+Rekaman referensi tetap berada di laptop. Jangan masukkan rekaman, kredensial,
+atau berkas suara pribadi ke GitHub.
+
 Konektor komentar memakai proyek GitHub TikTok-Live-Connector yang tidak
 resmi. Akun harus sedang LIVE untuk tersambung dan layanan bisa berubah.
 Program ini hanya membaca chat publik, tidak login ke akun TikTok dan
