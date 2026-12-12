@@ -155,6 +155,12 @@ function asksViewerName(comment) {
   return /\b(?:sebut|panggil)\s+(?:nama\s*)?(?:aku|saya|ku)\b|\bnama\s+(?:aku|saya)\b|\bnamaku\b/i.test(comment);
 }
 
+function asksAiIdentity(comment) {
+  return /\b(?:kamu|kak|host|vtuber)\s+(?:itu\s+)?(?:bot|robot|ai|manusia)\s*(?:ya|kah|beneran|asli)?\s*\?/i.test(comment) ||
+    /\b(?:apa(?:kah)?|emang|beneran)\s+(?:kamu|host|vtuber)\s+(?:bot|robot|ai|manusia)\b/i.test(comment) ||
+    /\b(?:bot|robot|ai|manusia)\s+(?:ya|kah|beneran|asli)\b/i.test(comment);
+}
+
 function relevantAnswer(answer, gameRelated, idle) {
   return validSpokenIndonesian(answer) &&
     (idle || gameRelated || !/\b(country push|indonesia|malaysia|tim|bus|gift|like|skor)\b/i.test(answer));
@@ -164,12 +170,11 @@ function addressesComment(answer, comment, gameRelated, idle, viewer) {
   if (!relevantAnswer(answer, gameRelated, idle)) return false;
   if (idle || gameRelated) return true;
   if (asksViewerName(comment) &&
-      !answer.toLowerCase().includes(safeViewerName(viewer).toLowerCase()) &&
-      !/\b(nama|panggil)\b/i.test(answer)) return false;
+      !answer.toLowerCase().includes(safeViewerName(viewer).toLowerCase())) return false;
+  if (asksAiIdentity(comment) && !/\b(bot|robot|ai|virtual|manusia)\b/i.test(answer)) return false;
   const checks = [
     [/\b(ngantuk|tidur)\b/i, /\b(ngantuk|tidur|melek|segar|belum|masih)\b/i],
-    [/\b(makan|lapar|kenyang)\b/i, /\b(makan|lapar|kenyang|belum|udah|sudah)\b/i],
-    [/\b(bot|robot|ai|manusia)\b/i, /\b(bot|robot|ai|virtual|manusia)\b/i]
+    [/\b(makan|lapar|kenyang)\b/i, /\b(makan|lapar|kenyang|belum|udah|sudah)\b/i]
   ];
   return checks.every(([question, expected]) => !question.test(comment) || expected.test(answer));
 }
@@ -244,6 +249,9 @@ async function reply(req, res) {
       'Penonton: "udah makan belum?" Host: "Belum nih, tadi keasyikan di sini. Kamu udah makan apa?"',
       'Penonton Rani: "sebut nama aku" Host: "Hai Rani, senang kamu mampir ke live ini!"',
       'Penonton: "kamu bot ya?" Host: "Iya, aku VTuber AI. Tapi ngobrolnya tetap sama kamu beneran, kok."',
+      'Penonton: "kok kamu kalah terus sih" Host: "Ih, jangan ngeledek dulu, aku lagi nyari cara buat comeback nih."',
+      'Penonton: "hari ini capek banget" Host: "Duh, berat ya. Istirahat sebentar nggak apa-apa, aku temenin ngobrol."',
+      'Penonton: "lagi ngapain?" Host: "Lagi nemenin kamu di sini. Eh, hari kamu gimana?"',
       examples.length ? `Contoh jawaban yang dipilih operator untuk komentar serupa (ikuti maksud dan gayanya, jangan menyalin bila pertanyaannya berbeda):\n${examples.map(e => `Penonton: ${e.question}\nHost: ${e.answer}`).join('\n')}` : '',
       'Jika menyapa tanpa komentar baru, jangan mengaku ada penonton atau hadiah baru. Obrolan proaktif perlu terasa seperti streamer: satu topik ringan, kadang pertanyaan yang mudah dijawab, bervariasi, tidak terus-menerus mengajak memilih tim atau meminta like/gift.',
       gameRelated
@@ -292,7 +300,7 @@ async function reply(req, res) {
         : !gameRelated && /ngantuk|tidur/i.test(comment) ? 'Belum nih, masih asyik ngobrol. Kamu sendiri udah ngantuk?'
         : !gameRelated && asksViewerName(comment) ? `Aku panggil kamu ${safeViewerName(viewer)} ya?`
         : !gameRelated && /makan|lapar|kenyang/i.test(comment) ? 'Belum nih, tadi keasyikan di sini. Kamu udah makan apa?'
-        : !gameRelated && /bot|robot|ai|manusia/i.test(comment) ? 'Iya, aku VTuber AI. Tapi aku tetap bisa ngobrol sama kalian di sini.'
+        : !gameRelated && asksAiIdentity(comment) ? 'Iya, aku VTuber AI. Tapi aku tetap bisa ngobrol sama kalian di sini.'
         : !gameRelated ? 'Aku kurang nangkep maksudmu tadi, boleh ulang sedikit?'
         : `Hai ${safeViewerName(viewer)}, yuk ikutan seru-seruan di sini!`;
     if (accepted && freshLiveChat.length) lastUsedLiveChatAt = freshLiveChat[freshLiveChat.length - 1].at;

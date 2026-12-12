@@ -10,16 +10,18 @@ PREVIEW HOST VTUBER AI (tes lokal)
    Ini membutuhkan internet. Setelah selesai, klik start-host.bat.
    Biarkan jendela hitamnya terbuka.
 6. Buka http://127.0.0.1:8787 di Chrome. Ini panel kontrol.
-   Avatar kini memakai empat gambar: diam, bicara, senang, dan kaget.
+   Avatar memakai gambar diam/bicara serta pasangan mulut terbuka/tertutup
+   untuk ekspresi senang dan kaget.
    Klik Coba ekspresi senang/kaget untuk melihat hasilnya di panel dan
    overlay tanpa perlu LIVE. Reaksi follow dan like memakai ekspresi senang;
    gift besar memakai ekspresi kaget sebelum berubah menjadi senang.
    Saat menjawab komentar, aplikasi juga memilih ekspresi dari isi jawaban:
    candaan/antusias menjadi senang, keterkejutan menjadi kaget, dan topik
-   serius tetap normal. Ini aturan sederhana, bukan model emosi terpisah.
+   serius bernada lebih lembut. Ini aturan sederhana, bukan model emosi terpisah.
 7. Ubah fakta game, nama penonton dan komentar, lalu klik
    "Buat jawaban & bicara".
-   Kamu juga bisa mengubah Gaya host. Teks ini disimpan di browser, bukan
+   Profil Fanny (21 tahun) sudah terisi dan bisa kamu ubah di panel.
+   Teks profil ini disimpan di browser, bukan
    melatih ulang bobot model. Untuk mencoba Qwen 3 4B Instruct, jalankan
    "ollama pull qwen3:4b-instruct" sekali, lalu pilih di panel. Bandingkan
    beberapa komentar acak dengan model lama sebelum dipakai otomatis.
@@ -36,6 +38,12 @@ PREVIEW HOST VTUBER AI (tes lokal)
    tes lokal aktif, Simulasikan follow dapat mencoba sapaan follow memakai
    Nama penonton. Koneksi LIVE harus terputus untuk memakai simulasi;
    tombol-tombol tes ini tidak mengirim komentar atau follow ke TikTok.
+   Untuk memeriksa alur aplikasi tanpa LIVE atau model AI, jalankan
+   "node tests/local-smoke.js" dari Command Prompt di folder proyek.
+   Untuk mengumpulkan contoh jawaban asli dari Ollama tanpa LIVE, pastikan
+   Ollama berjalan dan komentar LIVE terputus, lalu jalankan
+   "node tests/quality-sample.js". Hasil ada di quality-report.json; file
+   ini hanya tersimpan di laptop dan tidak ikut terunggah oleh git.
 8. Ketika kamu sudah LIVE, isi username TikTok dan klik Hubungkan komentar.
    Komentar muncul dalam daftar. Klik Jawab di samping komentar untuk
    mengetes. Centang Jawab otomatis hanya setelah tes berhasil.
