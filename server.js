@@ -16,17 +16,51 @@ let liveUsername = '';
 const listeners = new Set();
 const viewerHistory = new Map();
 const recentAnswers = [];
+let ocrWorkerPromise;
+let ocrBusy = false;
+
+async function readScore(req, res) {
+  if (ocrBusy) return send(res, 429, { error: 'Pembacaan skor sebelumnya masih berjalan.' });
+  ocrBusy = true;
+  try {
+    const input = await readJson(req, 650000);
+    const images = [input.left, input.right].map(image => {
+      const match = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(image);
+      if (!match || match[1].length > 300000) throw new Error('Pilih area skor yang kecil dan coba lagi.');
+      return Buffer.from(match[1], 'base64');
+    });
+    if (!ocrWorkerPromise) {
+      ocrWorkerPromise = require('tesseract.js').createWorker('eng')
+        .then(async worker => {
+          await worker.setParameters({ tessedit_char_whitelist: '0123456789', tessedit_pageseg_mode: '6' });
+          return worker;
+        }).catch(err => { ocrWorkerPromise = null; throw err; });
+    }
+    const worker = await ocrWorkerPromise;
+    const scores = [];
+    for (const image of images) {
+      const { data } = await worker.recognize(image);
+      const raw = data.text.trim();
+      const score = /^\d{1,3}$/.test(raw) && data.confidence >= 50 ? Number(raw) : null;
+      scores.push({ score, raw: raw.slice(0, 25), confidence: Math.round(data.confidence) });
+    }
+    send(res, 200, { left: scores[0], right: scores[1] });
+  } catch (err) {
+    console.error('OCR skor:', err.message);
+    send(res, 400, { error: err.message.includes('Cannot find module') ? 'Jalankan setup.bat sekali untuk memasang pembaca skor.' : `Gagal membaca skor: ${err.message}` });
+  } finally { ocrBusy = false; }
+}
 
 function emit(event) {
   const line = `data: ${JSON.stringify(event)}\n\n`;
   for (const client of listeners) client.write(line);
 }
 
-async function readJson(req) {
+async function readJson(req, maxLength = 8192) {
   let raw = '';
   for await (const chunk of req) {
     raw += chunk;
-    if (raw.length > 8192) throw new Error('Pesan terlalu panjang.');
+    if (raw.length > maxLength) throw new Error('Pesan terlalu panjang.');
   }
   return JSON.parse(raw);
 }
@@ -109,6 +143,11 @@ async function reply(req, res) {
     const game = String(input.game || '').trim().slice(0, 800);
     const persona = String(input.persona || '').trim().slice(0, 450);
     const hostName = String(input.hostName || '').replace(/[^\p{Script=Latin} .'-]/gu, '').trim().slice(0, 30);
+    const seenScores = input.scores && Number.isInteger(input.scores.indonesia) && Number.isInteger(input.scores.malaysia) &&
+      input.scores.indonesia >= 0 && input.scores.malaysia >= 0 &&
+      input.scores.indonesia <= 999 && input.scores.malaysia <= 999 &&
+      Date.now() - input.scores.at < 45000 && Date.now() - input.scores.at >= 0
+        ? `Skor yang terbaca di layar saat ini: Indonesia ${input.scores.indonesia}, Malaysia ${input.scores.malaysia}. Angka ini bisa keliru jika OCR salah; jangan menyebut perubahan atau kejadian yang tidak terlihat.` : '';
     const model = MODELS.has(input.model) ? input.model : DEFAULT_MODEL;
     const idle = input.idle === true;
     const gameRelated = idle || isGameComment(comment);
@@ -145,7 +184,7 @@ async function reply(req, res) {
       examples.length ? `Contoh jawaban yang dipilih operator untuk komentar serupa (ikuti maksud dan gayanya, jangan menyalin bila pertanyaannya berbeda):\n${examples.map(e => `Penonton: ${e.question}\nHost: ${e.answer}`).join('\n')}` : '',
       'Jika menyapa tanpa komentar baru, jangan mengaku ada penonton atau hadiah baru.',
       gameRelated
-        ? `Hanya untuk pertanyaan tentang game, ini fakta yang diketahui: ${game}. Jangan menebak kondisi permainan saat ini.`
+        ? `Hanya untuk pertanyaan tentang game, ini fakta yang diketahui: ${game}. ${seenScores} Jangan menebak kondisi permainan saat ini.`
         : 'Komentar ini adalah obrolan di luar game. Jawab tanpa menyebut Country Push, tim, bus, like, atau gift kecuali penonton sendiri menanyakannya.'
     ].filter(Boolean).join('\n');
     const controller = new AbortController();
@@ -310,6 +349,7 @@ http.createServer((req, res) => {
     if (pathname.startsWith('/overlay')) pathname = '/overlay';
   } catch { return send(res, 400, { error: 'URL tidak valid.' }); }
   if (pathname === '/api/reply' && req.method === 'POST') return void reply(req, res);
+  if (pathname === '/api/game/score' && req.method === 'POST') return void readScore(req, res);
   if (pathname === '/api/edge' && req.method === 'POST') return void synthesizeEdge(req, res);
   if (pathname === '/api/live/connect' && req.method === 'POST') return void connectLive(req, res);
   if (pathname === '/api/live/disconnect' && req.method === 'POST') return void disconnectLive(res);
