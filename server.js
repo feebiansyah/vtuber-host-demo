@@ -3,6 +3,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const { normalizeGift, normalizeLike } = require('./gift-event');
+const { replyMood } = require('./reply-mood');
 
 const HOST = '127.0.0.1';
 const PORT = 8787;
@@ -197,7 +198,7 @@ async function reply(req, res) {
       viewerHistory.delete(historyKey);
       viewerHistory.set(historyKey, [...earlier.slice(-2), { comment, answer, gameRelated, at: Date.now() }]);
       if (viewerHistory.size > 50) viewerHistory.delete(viewerHistory.keys().next().value);
-      return send(res, 200, { answer, seconds: 0 });
+      return send(res, 200, { answer, mood:'normal', seconds: 0 });
     }
     const context = earlier.filter(item => gameRelated || !item.gameRelated)
       .map(item => `Penonton: ${item.comment}\nHost: ${item.answer}`).join('\n');
@@ -278,7 +279,7 @@ async function reply(req, res) {
       viewerHistory.set(historyKey, [...earlier.slice(-2), { comment, answer, gameRelated, at: Date.now() }]);
       if (viewerHistory.size > 50) viewerHistory.delete(viewerHistory.keys().next().value);
     }
-    send(res, 200, { answer, seconds: Math.round((data.total_duration || 0) / 1e8) / 10 });
+    send(res, 200, { answer, mood:replyMood(comment, answer, { gameEvent }), seconds: Math.round((data.total_duration || 0) / 1e8) / 10 });
   } catch (err) {
     const message = err.cause?.code === 'ECONNREFUSED'
       ? 'Ollama belum berjalan. Buka Ollama lalu coba lagi.'

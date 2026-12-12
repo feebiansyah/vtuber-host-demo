@@ -14,6 +14,9 @@ PREVIEW HOST VTUBER AI (tes lokal)
    Klik Coba ekspresi senang/kaget untuk melihat hasilnya di panel dan
    overlay tanpa perlu LIVE. Reaksi follow dan like memakai ekspresi senang;
    gift besar memakai ekspresi kaget sebelum berubah menjadi senang.
+   Saat menjawab komentar, aplikasi juga memilih ekspresi dari isi jawaban:
+   candaan/antusias menjadi senang, keterkejutan menjadi kaget, dan topik
+   serius tetap normal. Ini aturan sederhana, bukan model emosi terpisah.
 7. Ubah fakta game, nama penonton dan komentar, lalu klik
    "Buat jawaban & bicara".
    Kamu juga bisa mengubah Gaya host. Teks ini disimpan di browser, bukan

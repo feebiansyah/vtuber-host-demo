@@ -543,7 +543,7 @@
         answer.textContent = data.answer;
         if (!idlePrompt) lastAnswered = { comment, answer: data.answer };
         status.textContent = `AI menjawab dalam ${data.seconds || '?'} detik.`;
-        await speak(data.answer);
+        await speak(data.answer, data.mood);
       } catch (err) { status.textContent = `Gagal: ${err.message}`; }
       finally { button.disabled = false; setTimeout(maybeAnswerPendingChat, 0); }
     }
