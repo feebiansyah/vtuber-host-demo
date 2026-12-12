@@ -98,6 +98,15 @@
     <div id="status" role="status"></div>
     <p id="answer" aria-live="polite"></p>
     <section class="feedback">
+      <strong>Tes host tanpa LIVE</strong>
+      <p class="hint">Isi Nama penonton dan Komentar contoh di atas. Simulasi ini hanya di laptopmu; tidak mengirim komentar atau follow ke TikTok.</p>
+      <label><input id="previewMode" type="checkbox" style="width:auto"> Jalankan obrolan otomatis untuk tes lokal</label>
+      <button id="simulateChat" type="button">Simulasikan chat &amp; jawab</button>
+      <button id="simulateTopic" type="button">Host sambung topik sekarang</button>
+      <button id="simulateFollow" type="button">Simulasikan follow</button>
+      <p id="simulationStatus" class="hint" role="status"></p>
+    </section>
+    <section class="feedback">
       <strong>Bentuk gaya host dari jawaban yang kamu suka</strong>
       <p class="hint">Simpan contoh setelah menjawab komentar. Contoh disimpan di browser ini, lalu dipakai sebagai acuan saat ada komentar serupa; bobot model tidak berubah.</p>
       <button id="saveGood" type="button">Simpan jawaban bagus</button>
@@ -402,6 +411,8 @@
     let lastHostSpokeAt = Date.now();
     let pendingAutoChat = null;
     let liveConnected = false;
+    const previewMode = document.getElementById('previewMode');
+    const simulationStatus = document.getElementById('simulationStatus');
     let speaking = false;
     const reactionQueue = [];
     const viewerLikes = new Map();
@@ -507,6 +518,49 @@
       finally { button.disabled = false; setTimeout(maybeAnswerPendingChat, 0); }
     }
     button.addEventListener('click', () => answerComment(document.getElementById('viewer').value, document.getElementById('comment').value));
+    previewMode.addEventListener('change', () => {
+      if (previewMode.checked && liveConnected) {
+        previewMode.checked = false;
+        simulationStatus.textContent = 'Putuskan koneksi LIVE dahulu sebelum tes lokal.';
+        return;
+      }
+      lastHostSpokeAt = Date.now();
+      if (!previewMode.checked) reactionQueue.length = 0;
+      simulationStatus.textContent = previewMode.checked
+        ? 'Tes lokal aktif; host membuka topik otomatis sesuai jeda yang dipilih.'
+        : 'Tes lokal dihentikan.';
+    });
+    document.getElementById('simulateChat').addEventListener('click', async event => {
+      if (liveConnected || button.disabled || speaking) { simulationStatus.textContent = 'Tunggu host selesai, atau putuskan koneksi LIVE dahulu.'; return; }
+      const comment = document.getElementById('comment').value;
+      const viewer = document.getElementById('viewer').value;
+      const target = event.currentTarget;
+      button.disabled = true;
+      target.disabled = true;
+      try {
+        const response = await fetch('/api/memory/preview', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ comment }) });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Simulasi gagal.');
+        simulationStatus.textContent = data.message;
+        lastActivity = Date.now();
+        await answerComment(viewer, comment);
+      } catch (err) { simulationStatus.textContent = `Gagal: ${err.message}`; }
+      finally { button.disabled = false; target.disabled = false; }
+    });
+    document.getElementById('simulateTopic').addEventListener('click', () => {
+      if (liveConnected || button.disabled || speaking || reactionQueue.length) { simulationStatus.textContent = 'Tunggu host selesai atau putuskan koneksi LIVE dahulu.'; return; }
+      simulationStatus.textContent = 'Host sedang membuka topik dari obrolan lokal bila tersedia.';
+      lastHostSpokeAt = Date.now();
+      answerComment('penonton', idlePrompts[idleTurn++ % idlePrompts.length], true);
+    });
+    document.getElementById('simulateFollow').addEventListener('click', () => {
+      if (liveConnected || !previewMode.checked) { simulationStatus.textContent = 'Aktifkan tes lokal dan putuskan koneksi LIVE dahulu.'; return; }
+      const viewer = document.getElementById('viewer').value.trim();
+      if (!viewer) { simulationStatus.textContent = 'Isi Nama penonton dahulu.'; return; }
+      simulationStatus.textContent = `Simulasi follow dari ${viewer} dimasukkan ke antrean reaksi.`;
+      if (autoFollows.checked) enqueueReaction({ type:'follow', viewer });
+      else simulationStatus.textContent = 'Centang Sapa penonton yang baru follow untuk mendengar reaksinya.';
+    });
     const autoGifts = document.getElementById('autoGifts');
     const autoLikes = document.getElementById('autoLikes');
     const autoFollows = document.getElementById('autoFollows');
@@ -571,7 +625,7 @@
       return { line:`Makasih ya ${who} buat ${countText}! Senang kamu ikut meramaikan live.`, mood:'normal' };
     }
     function speakReactionIfReady() {
-      if (!liveConnected) { reactionQueue.length = 0; return; }
+      if (!liveConnected && !previewMode.checked) { reactionQueue.length = 0; return; }
       for (let i = reactionQueue.length - 1; i >= 0; i--) {
         const item = reactionQueue[i];
         const enabled = { gift:autoGifts.checked, follow:autoFollows.checked, like:autoLikes.checked }[item.type];
@@ -640,21 +694,21 @@
         if (response.ok) {
           liveConnected = endpoint.endsWith('/connect');
           if (!liveConnected) { pendingScoreReaction = null; pendingAutoChat = null; reactionQueue.length = 0; viewerLikes.clear(); likeProgress.textContent = 'Belum ada event like yang terbaca dalam sesi ini.'; }
-          else lastHostSpokeAt = Date.now();
+          else { if (previewMode.checked) reactionQueue.length = 0; previewMode.checked = false; lastHostSpokeAt = Date.now(); }
           lastActivity = Date.now();
         }
       } catch (err) { liveStatus.textContent = `Gagal: ${err.message}`; }
     }
     document.getElementById('connect').addEventListener('click', () => liveAction('/api/live/connect', { username:document.getElementById('username').value }));
     document.getElementById('disconnect').addEventListener('click', () => liveAction('/api/live/disconnect', {}));
-    fetch('/api/live/status').then(r => r.json()).then(s => { if (s.username) { liveConnected = true; liveStatus.textContent = `Terhubung ke LIVE @${s.username}.`; } }).catch(() => {});
+    fetch('/api/live/status').then(r => r.json()).then(s => { if (s.username) { liveConnected = true; previewMode.checked = false; liveStatus.textContent = `Terhubung ke LIVE @${s.username}.`; } }).catch(() => {});
     const events = new EventSource('/api/events');
     events.onmessage = ({data}) => {
       const event = JSON.parse(data);
       if (event.type === 'status') {
         liveStatus.textContent = event.message;
         if (event.message.includes('terputus') || event.message.includes('dihentikan')) { liveConnected = false; pendingScoreReaction = null; pendingAutoChat = null; reactionQueue.length = 0; viewerLikes.clear(); likeProgress.textContent = 'Belum ada event like yang terbaca dalam sesi ini.'; }
-        if (event.message.startsWith('Terhubung ke LIVE')) lastHostSpokeAt = Date.now();
+        if (event.message.startsWith('Terhubung ke LIVE')) { if (previewMode.checked) reactionQueue.length = 0; previewMode.checked = false; lastHostSpokeAt = Date.now(); }
         return;
       }
       if (event.type === 'follow') {
@@ -769,7 +823,7 @@
       'Buka topik baru yang ringan dan berbeda dari tiga ucapan terakhir. Akhiri dengan pertanyaan yang mudah dijawab.'
     ];
     setInterval(() => {
-      if (!liveConnected || !idleChat.checked || reactionQueue.length || pendingAutoChat || pendingScoreReaction || button.disabled || speaking) return;
+      if ((!liveConnected && !previewMode.checked) || !idleChat.checked || reactionQueue.length || pendingAutoChat || pendingScoreReaction || button.disabled || speaking) return;
       if (Date.now() - lastChatAt < 8000 || Date.now() - lastHostSpokeAt < setting(idleInterval) * 1000) return;
       lastHostSpokeAt = Date.now();
       answerComment('penonton', idlePrompts[idleTurn++ % idlePrompts.length], true);
