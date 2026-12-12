@@ -2,6 +2,7 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const { normalizeGift } = require('./gift-event');
 
 const HOST = '127.0.0.1';
 const PORT = 8787;
@@ -313,6 +314,11 @@ async function connectLive(req, res) {
       if (comment) emit({ type: 'chat', viewer, comment });
       else console.log('TikTok: event chat kosong; kolom tersedia:', Object.keys(data || {}).join(', '));
     });
+    connection.on('gift', data => {
+      if (liveConnection !== connection) return;
+      const event = normalizeGift(data);
+      if (event) emit(event);
+    });
     connection.on('disconnected', () => {
       if (liveConnection === connection) {
         liveConnection = null;
@@ -326,7 +332,7 @@ async function connectLive(req, res) {
       if (liveConnection === connection) emit({ type: 'status', message: `Konektor TikTok melaporkan masalah: ${err?.message || 'lihat jendela server'}` });
     });
     const state = await connection.connect();
-    console.log(`TikTok: terhubung ke room ${state?.roomId || '(ID tidak tersedia)'}. Menunggu event chat.`);
+    console.log(`TikTok: terhubung ke room ${state?.roomId || '(ID tidak tersedia)'}. Menunggu chat dan gift.`);
     liveUsername = username;
     emit({ type: 'status', message: `Terhubung ke LIVE @${username}.` });
     send(res, 200, { message: `Terhubung ke LIVE @${username}.` });
