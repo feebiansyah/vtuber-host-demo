@@ -189,7 +189,7 @@ async function reply(req, res) {
       'Penonton Rani: "sebut nama aku" Host: "Hai Rani, senang kamu mampir ke live ini!"',
       'Penonton: "kamu bot ya?" Host: "Iya, aku VTuber AI. Tapi ngobrolnya tetap sama kamu beneran, kok."',
       examples.length ? `Contoh jawaban yang dipilih operator untuk komentar serupa (ikuti maksud dan gayanya, jangan menyalin bila pertanyaannya berbeda):\n${examples.map(e => `Penonton: ${e.question}\nHost: ${e.answer}`).join('\n')}` : '',
-      'Jika menyapa tanpa komentar baru, jangan mengaku ada penonton atau hadiah baru.',
+      'Jika menyapa tanpa komentar baru, jangan mengaku ada penonton atau hadiah baru. Obrolan proaktif perlu terasa seperti streamer: satu topik ringan, kadang pertanyaan yang mudah dijawab, bervariasi, tidak terus-menerus mengajak memilih tim atau meminta like/gift.',
       gameRelated
         ? `Hanya untuk pertanyaan tentang game, ini fakta yang diketahui: ${game}. ${seenScores} Jangan menebak kondisi permainan saat ini.`
         : 'Komentar ini adalah obrolan di luar game. Jawab tanpa menyebut Country Push, tim, bus, like, atau gift kecuali penonton sendiri menanyakannya.'
@@ -296,6 +296,7 @@ async function connectLive(req, res) {
     const connection = new TikTokLiveConnection(username, { processInitialData: false });
     liveConnection = connection;
     const seenLikeIds = new Map();
+    const seenFollows = new Set();
     let chatCount = 0;
     let likeEventCount = 0;
     let websocketMessages = 0;
@@ -341,6 +342,16 @@ async function connectLive(req, res) {
         console.log('TikTok: event like diterima, jumlah belum terbaca; kolom:', Object.keys(data || {}).join(', '));
       }
     });
+    connection.on('follow', data => {
+      if (liveConnection !== connection) return;
+      const id = String(data.user?.userId || data.user?.uniqueId || data.user?.nickname || '').trim();
+      if (!id || seenFollows.has(id)) return;
+      seenFollows.add(id);
+      if (seenFollows.size > 500) seenFollows.delete(seenFollows.values().next().value);
+      const viewer = String(data.user?.uniqueId || data.user?.nickname || 'penonton').slice(0, 40);
+      console.log(`TikTok: @${viewer} mengikuti LIVE.`);
+      emit({ type:'follow', viewer });
+    });
     connection.on('disconnected', () => {
       if (liveConnection === connection) {
         liveConnection = null;
@@ -354,7 +365,7 @@ async function connectLive(req, res) {
       if (liveConnection === connection) emit({ type: 'status', message: `Konektor TikTok melaporkan masalah: ${err?.message || 'lihat jendela server'}` });
     });
     const state = await connection.connect();
-    console.log(`TikTok: terhubung ke room ${state?.roomId || '(ID tidak tersedia)'}. Menunggu chat, gift, dan like.`);
+    console.log(`TikTok: terhubung ke room ${state?.roomId || '(ID tidak tersedia)'}. Menunggu chat, gift, like, dan follow.`);
     liveUsername = username;
     emit({ type: 'status', message: `Terhubung ke LIVE @${username}.` });
     send(res, 200, { message: `Terhubung ke LIVE @${username}.` });
