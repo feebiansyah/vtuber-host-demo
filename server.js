@@ -2,16 +2,13 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const os = require('node:os');
-const { spawn } = require('node:child_process');
-const { randomUUID } = require('node:crypto');
 
 const HOST = '127.0.0.1';
 const PORT = 8787;
 const ROOT = __dirname;
 const MODEL = 'qwen2.5:7b-instruct';
 let busy = false;
-let larasBusy = false;
+let voiceBusy = false;
 let liveConnection = null;
 let liveUsername = '';
 const listeners = new Set();
@@ -139,53 +136,28 @@ async function reply(req, res) {
   } finally { busy = false; }
 }
 
-// The desktop binary also supports a headless command. Keep the reference
-// recording on the user's computer; only a short generated WAV reaches Chrome.
-async function synthesizeLaras(req, res) {
-  if (larasBusy) return send(res, 429, { error: 'Laras masih membuat suara sebelumnya.' });
-  larasBusy = true;
-  let output;
+// Female Indonesian Edge Read Aloud voice. The community client uses an
+// online service, so no voice recording or local model is required.
+async function synthesizeEdge(req, res) {
+  if (voiceBusy) return send(res, 429, { error: 'Suara sebelumnya masih dibuat.' });
+  voiceBusy = true;
   try {
     const input = await readJson(req);
     const text = String(input.text || '').trim();
-    const executable = String(input.executable || '').trim();
-    const reference = String(input.reference || '').trim();
-    const models = String(input.models || '').trim();
-    if (!text || text.length > 500 || /[\u0000-\u001f]/.test(text)) throw new Error('Teks suara tidak valid.');
-    if (!path.win32.isAbsolute(executable) || path.win32.basename(executable).toLowerCase() !== 'laras-desktop.exe' || !fs.existsSync(executable)) {
-      throw new Error('Pilih laras-desktop.exe dari folder Laras yang sudah diekstrak.');
-    }
-    if (!path.win32.isAbsolute(reference) || !/\.(wav|mp3|m4a)$/i.test(reference) || !fs.existsSync(reference)) {
-      throw new Error('Pilih file rekaman referensi WAV/MP3/M4A yang ada di laptop.');
-    }
-    if (models && (!path.win32.isAbsolute(models) || !fs.existsSync(path.win32.join(models, 'config.json')))) {
-      throw new Error('Folder model harus berisi config.json.');
-    }
-    output = path.join(os.tmpdir(), `vtuber-laras-${randomUUID()}.wav`);
-    const args = ['--sintesis', text, '--keluar', output, '--suara', reference];
-    if (models) args.push('--models', models);
-    await new Promise((resolve, reject) => {
-      const child = spawn(executable, args, { windowsHide: true, cwd: path.win32.dirname(executable), stdio: ['ignore', 'ignore', 'pipe'] });
-      let errorText = '';
-      const timer = setTimeout(() => { child.kill(); reject(new Error('Laras melewati 90 detik. Coba lagi dengan teks pendek.')); }, 90000);
-      child.stderr.on('data', chunk => { errorText = (errorText + chunk.toString()).slice(-1200); });
-      child.on('error', err => { clearTimeout(timer); reject(err); });
-      child.on('close', code => {
-        clearTimeout(timer);
-        if (code === 0) resolve();
-        else reject(new Error(`Laras gagal (${code}). ${errorText.trim()}`));
-      });
+    if (!text || text.length > 500 || /[\u0000-\u001f]/.test(text)) return send(res, 400, { error: 'Teks suara tidak valid.' });
+    let EdgeTTS;
+    try { ({ EdgeTTS } = await import('@andresaya/edge-tts')); }
+    catch { return send(res, 500, { error: 'Paket suara belum terpasang. Jalankan setup.bat setelah git pull.' }); }
+    const result = await new EdgeTTS().generate(text, 'id-ID-GadisNeural', {
+      rate: '+5%', pitch: '+0Hz', outputFormat: 'audio-24khz-96kbitrate-mono-mp3', timeout: 25000
     });
-    const sound = await fs.promises.readFile(output);
-    if (!sound.length || sound.length > 15 * 1024 * 1024) throw new Error('Hasil suara Laras kosong atau terlalu besar.');
-    send(res, 200, sound, 'audio/wav');
+    const sound = Buffer.from(result.audio);
+    if (!sound.length || sound.length > 5 * 1024 * 1024) throw new Error('Layanan tidak mengirim audio yang valid.');
+    send(res, 200, sound, 'audio/mpeg');
   } catch (err) {
-    console.error('Laras:', err.message);
-    send(res, 500, { error: err.message });
-  } finally {
-    if (output) await fs.promises.unlink(output).catch(() => {});
-    larasBusy = false;
-  }
+    console.error('Edge TTS:', err.message);
+    send(res, 502, { error: `Suara online gagal: ${err.message}. Periksa internet atau pilih suara browser.` });
+  } finally { voiceBusy = false; }
 }
 
 async function connectLive(req, res) {
@@ -269,7 +241,7 @@ http.createServer((req, res) => {
     if (pathname.startsWith('/overlay')) pathname = '/overlay';
   } catch { return send(res, 400, { error: 'URL tidak valid.' }); }
   if (pathname === '/api/reply' && req.method === 'POST') return void reply(req, res);
-  if (pathname === '/api/laras' && req.method === 'POST') return void synthesizeLaras(req, res);
+  if (pathname === '/api/edge' && req.method === 'POST') return void synthesizeEdge(req, res);
   if (pathname === '/api/live/connect' && req.method === 'POST') return void connectLive(req, res);
   if (pathname === '/api/live/disconnect' && req.method === 'POST') return void disconnectLive(res);
   if (pathname === '/api/live/status' && req.method === 'GET') return send(res, 200, { username: liveUsername });
