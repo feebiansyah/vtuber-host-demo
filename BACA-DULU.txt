@@ -11,6 +11,10 @@ PREVIEW HOST VTUBER AI (tes lokal)
 6. Buka http://127.0.0.1:8787 di Chrome. Ini panel kontrol.
 7. Ubah fakta game, nama penonton dan komentar, lalu klik
    "Buat jawaban & bicara".
+   Kamu juga bisa mengubah Gaya host. Teks ini disimpan di browser, bukan
+   melatih ulang bobot model. Untuk mencoba Qwen 3 4B Instruct, jalankan
+   "ollama pull qwen3:4b-instruct" sekali, lalu pilih di panel. Bandingkan
+   beberapa komentar acak dengan model lama sebelum dipakai otomatis.
 8. Ketika kamu sudah LIVE, isi username TikTok dan klik Hubungkan komentar.
    Komentar muncul dalam daftar. Klik Jawab di samping komentar untuk
    mengetes. Centang Jawab otomatis hanya setelah tes berhasil.
