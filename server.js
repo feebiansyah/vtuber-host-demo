@@ -36,6 +36,27 @@ function send(res, status, body, type = 'application/json; charset=utf-8') {
   res.end(type.startsWith('application/json') ? JSON.stringify(body) : body);
 }
 
+function cleanSpoken(text) {
+  return String(text || '')
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .replace(/[\p{Extended_Pictographic}\p{Regional_Indicator}\uFE0E\uFE0F\u200D\u20E3\u{1F3FB}-\u{1F3FF}]/gu, '')
+    .replace(/[\u0000-\u001f*_`#]/g, ' ')
+    .replace(/^[\s"“”'‘’]+|[\s"“”'‘’]+$/g, '')
+    .replace(/\s+/g, ' ').trim();
+}
+
+function matchedExamples(examples, comment) {
+  if (!Array.isArray(examples)) return [];
+  const words = new Set(comment.toLowerCase().match(/[a-z]{3,}/g) || []);
+  return examples.slice(0, 20).map(e => {
+    const question = String(e?.comment || '').trim().slice(0, 180);
+    const answer = cleanSpoken(e?.answer).slice(0, 220);
+    const overlap = (question.toLowerCase().match(/[a-z]{3,}/g) || []).filter(w => words.has(w)).length;
+    return { question, answer, overlap };
+  }).filter(e => e.question && validSpokenIndonesian(e.answer) && e.overlap > 0)
+    .sort((a, b) => b.overlap - a.overlap).slice(0, 2);
+}
+
 function validSpokenIndonesian(answer) {
   // Never send non-Latin script from the model to speech synthesis during LIVE.
   return Boolean(answer) && answer.length <= 240 &&
@@ -87,6 +108,7 @@ async function reply(req, res) {
     const earlier = (viewerHistory.get(historyKey) || []).filter(item => Date.now() - item.at < 20 * 60 * 1000);
     const context = earlier.filter(item => gameRelated || !item.gameRelated)
       .map(item => `Penonton: ${item.comment}\nHost: ${item.answer}`).join('\n');
+    const examples = matchedExamples(input.examples, comment);
     const system = [
       'Perankan host VTuber perempuan dewasa yang sedang siaran langsung. Kepribadian: hangat, ekspresif, cepat menangkap candaan, bisa tertawa kecil sewajarnya. Kamu berbicara kepada satu penonton, bukan menulis naskah promosi.',
       persona ? `Gaya karakter yang dipilih operator: ${persona}` : '',
@@ -99,6 +121,7 @@ async function reply(req, res) {
       'Penonton: "udah makan belum?" Host: "Belum nih, tadi keasyikan di sini. Kamu udah makan apa?"',
       'Penonton Rani: "sebut nama aku" Host: "Hai Rani, senang kamu mampir ke live ini!"',
       'Penonton: "kamu bot ya?" Host: "Iya, aku VTuber AI. Tapi ngobrolnya tetap sama kamu beneran, kok."',
+      examples.length ? `Contoh jawaban yang dipilih operator untuk komentar serupa (ikuti maksud dan gayanya, jangan menyalin bila pertanyaannya berbeda):\n${examples.map(e => `Penonton: ${e.question}\nHost: ${e.answer}`).join('\n')}` : '',
       'Jika menyapa tanpa komentar baru, jangan mengaku ada penonton atau hadiah baru.',
       gameRelated
         ? `Hanya untuk pertanyaan tentang game, ini fakta yang diketahui: ${game}. Jangan menebak kondisi permainan saat ini.`
@@ -132,10 +155,10 @@ async function reply(req, res) {
           throw new Error(`Ollama mengembalikan HTTP ${response.status}.`);
         }
         data = await response.json();
-        if (addressesComment(String(data.message?.content || '').trim(), comment, gameRelated, idle, viewer)) break;
+        if (addressesComment(cleanSpoken(data.message?.content), comment, gameRelated, idle, viewer)) break;
       }
     } finally { clearTimeout(timeout); }
-    const candidate = String(data.message?.content || '').trim();
+    const candidate = cleanSpoken(data.message?.content);
     const answer = addressesComment(candidate, comment, gameRelated, idle, viewer)
       ? candidate
       : idle ? 'Yuk, ikut main bareng aku dan tulis pilihanmu di chat!'
