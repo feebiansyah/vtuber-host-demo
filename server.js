@@ -72,6 +72,14 @@ function safeViewerName(viewer) {
   return viewer.replace(/[^\p{Script=Latin}\p{Number} ._-]/gu, '').slice(0, 25) || 'kak';
 }
 
+function asksHostName(comment) {
+  return /\b(?:nama(?:mu|nya)?\s+siapa|(?:kamu|kak|host|vtuber)\s+(?:nama(?:nya)?|dipanggil)\s+(?:siapa|apa)|(?:siapa|apa)\s+nama\s+(?:kamu|kak|host|vtuber)|nama\s+(?:kamu|kak|host|vtuber)|panggil\s+(?:kamu|kak|host|vtuber)\s+apa)\b/i.test(comment);
+}
+
+function asksViewerName(comment) {
+  return /\b(?:sebut|panggil)\s+(?:nama\s*)?(?:aku|saya|ku)\b|\bnama\s+(?:aku|saya)\b|\bnamaku\b/i.test(comment);
+}
+
 function relevantAnswer(answer, gameRelated, idle) {
   return validSpokenIndonesian(answer) &&
     (idle || gameRelated || !/\b(country push|indonesia|malaysia|tim|bus|gift|like|skor)\b/i.test(answer));
@@ -80,7 +88,7 @@ function relevantAnswer(answer, gameRelated, idle) {
 function addressesComment(answer, comment, gameRelated, idle, viewer) {
   if (!relevantAnswer(answer, gameRelated, idle)) return false;
   if (idle || gameRelated) return true;
-  if (/\b(nama|panggil|sebut)\b/i.test(comment) &&
+  if (asksViewerName(comment) &&
       !answer.toLowerCase().includes(safeViewerName(viewer).toLowerCase()) &&
       !/\b(nama|panggil)\b/i.test(answer)) return false;
   const checks = [
@@ -100,18 +108,31 @@ async function reply(req, res) {
     const viewer = String(input.viewer || 'penonton').trim().slice(0, 40);
     const game = String(input.game || '').trim().slice(0, 800);
     const persona = String(input.persona || '').trim().slice(0, 450);
+    const hostName = String(input.hostName || '').replace(/[^\p{Script=Latin} .'-]/gu, '').trim().slice(0, 30);
     const model = MODELS.has(input.model) ? input.model : DEFAULT_MODEL;
     const idle = input.idle === true;
     const gameRelated = idle || isGameComment(comment);
     if (!comment || !game) return send(res, 400, { error: 'Isi komentar dan keterangan game dahulu.' });
     const historyKey = viewer.toLowerCase();
     const earlier = (viewerHistory.get(historyKey) || []).filter(item => Date.now() - item.at < 20 * 60 * 1000);
+    if (!idle && asksHostName(comment)) {
+      const answer = hostName
+        ? `Aku ${hostName}, panggil aku ${hostName} aja ya.`
+        : 'Aku belum punya nama panggilan tetap, panggil aku Kak dulu ya.';
+      recentAnswers.push(answer);
+      if (recentAnswers.length > 8) recentAnswers.shift();
+      viewerHistory.delete(historyKey);
+      viewerHistory.set(historyKey, [...earlier.slice(-2), { comment, answer, gameRelated, at: Date.now() }]);
+      if (viewerHistory.size > 50) viewerHistory.delete(viewerHistory.keys().next().value);
+      return send(res, 200, { answer, seconds: 0 });
+    }
     const context = earlier.filter(item => gameRelated || !item.gameRelated)
       .map(item => `Penonton: ${item.comment}\nHost: ${item.answer}`).join('\n');
     const examples = matchedExamples(input.examples, comment);
     const system = [
       'Perankan host VTuber perempuan dewasa yang sedang siaran langsung. Kepribadian: hangat, ekspresif, cepat menangkap candaan, bisa tertawa kecil sewajarnya. Kamu berbicara kepada satu penonton, bukan menulis naskah promosi.',
       persona ? `Gaya karakter yang dipilih operator: ${persona}` : '',
+      hostName ? `Nama panggilan host adalah ${hostName}. Gunakan nama ini bila relevan dan jangan mengarang nama lain.` : 'Nama panggilan host belum ditentukan operator. Jangan mengarang nama diri sendiri.',
       'Baca komentar terakhir dan jawab pertanyaan tepat sasaran terlebih dahulu. Jika topiknya di luar game, tetap bahas topik itu. Jangan mengalihkan setiap obrolan menjadi ajakan memilih tim, like, atau gift.',
       'Respons sekitar 1–2 kalimat, bahasa Indonesia santai dan bervariasi. Sesekali boleh balik bertanya jika alami. Untuk candaan boleh pakai hehe atau wkwk, jangan pada setiap jawaban. Jika penonton sedih atau serius, tanggapi dengan empati tanpa bercanda.',
       'Jika penonton bertanya apakah kamu AI, jawab jujur bahwa kamu VTuber AI. Jangan mengaku melihat kejadian dalam game, mendapat gift, atau mengetahui skor terkini bila informasi itu belum tersedia.',
@@ -163,7 +184,7 @@ async function reply(req, res) {
       ? candidate
       : idle ? 'Yuk, ikut main bareng aku dan tulis pilihanmu di chat!'
         : !gameRelated && /ngantuk|tidur/i.test(comment) ? 'Belum nih, masih asyik ngobrol. Kamu sendiri udah ngantuk?'
-        : !gameRelated && /nama|panggil/i.test(comment) ? `Aku panggil kamu ${safeViewerName(viewer)} ya?`
+        : !gameRelated && asksViewerName(comment) ? `Aku panggil kamu ${safeViewerName(viewer)} ya?`
         : !gameRelated && /makan|lapar|kenyang/i.test(comment) ? 'Belum nih, tadi keasyikan di sini. Kamu udah makan apa?'
         : !gameRelated && /bot|robot|ai|manusia/i.test(comment) ? 'Iya, aku VTuber AI. Tapi aku tetap bisa ngobrol sama kalian di sini.'
         : !gameRelated ? 'Aku kurang nangkep maksudmu tadi, boleh ulang sedikit?'
