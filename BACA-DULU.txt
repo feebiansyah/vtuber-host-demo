@@ -20,6 +20,15 @@ PREVIEW HOST VTUBER AI (tes lokal)
    yang seharusnya dan klik Simpan koreksi. Paling banyak 12 contoh disimpan
    hanya di browser ini dan dipakai untuk komentar serupa. Ini bukan pelatihan
    ulang model. Tombol Hapus semua contoh mengosongkan acuan tersebut.
+   Untuk mencoba memori obrolan TANPA LIVE, isi Nama penonton dan Komentar
+   contoh (misalnya "Aku baru pulang kerja, capek banget"). Klik
+   Simulasikan chat & jawab. Setelah host selesai berbicara, klik
+   Host sambung topik sekarang: host bisa melanjutkan topik tadi.
+   Centang Jalankan obrolan otomatis untuk tes lokal jika ingin mendengar
+   topik berikutnya setelah jeda yang diatur (bawaan 40 detik). Dengan mode
+   tes lokal aktif, Simulasikan follow dapat mencoba sapaan follow memakai
+   Nama penonton. Koneksi LIVE harus terputus untuk memakai simulasi;
+   tombol-tombol tes ini tidak mengirim komentar atau follow ke TikTok.
 8. Ketika kamu sudah LIVE, isi username TikTok dan klik Hubungkan komentar.
    Komentar muncul dalam daftar. Klik Jawab di samping komentar untuk
    mengetes. Centang Jawab otomatis hanya setelah tes berhasil.
