@@ -424,7 +424,6 @@
     let lastChatAt = 0;
     let followTurn = 0;
     let currentMood = 'normal';
-    let reactionStartedAt = 0;
     let idleTurn = 0;
     let mouthTimer;
     let expressionTimer;
@@ -437,8 +436,9 @@
       for (const image of [idle, talk, happy, surprised]) image.hidden = image !== face;
     }
     function showTalk(on) {
-      if (currentMood === 'hype' && Date.now() - reactionStartedAt < 850) return showFace(surprised);
-      showFace(on ? talk : currentMood === 'normal' ? idle : happy);
+      if (currentMood === 'hype') return showFace(surprised);
+      if (currentMood === 'excited') return showFace(happy);
+      showFace(on ? talk : idle);
     }
     function resetExpression() {
       currentMood = 'normal';
@@ -456,13 +456,12 @@
     }
     function startTalking() {
       speaking = true;
-      reactionStartedAt = Date.now();
       clearTimeout(expressionTimer);
       status.textContent = 'Sedang berbicara…';
       document.querySelector('.avatar').dataset.mood = currentMood;
       avatarEvent(true);
       showTalk(true);
-      mouthTimer = setInterval(() => showTalk(talk.hidden), 170);
+      if (currentMood === 'normal') mouthTimer = setInterval(() => showTalk(talk.hidden), 170);
     }
     function finishTalking() {
       speaking = false;
