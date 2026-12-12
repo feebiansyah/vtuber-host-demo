@@ -15,6 +15,10 @@ PREVIEW HOST VTUBER AI (tes lokal)
    melatih ulang bobot model. Untuk mencoba Qwen 3 4B Instruct, jalankan
    "ollama pull qwen3:4b-instruct" sekali, lalu pilih di panel. Bandingkan
    beberapa komentar acak dengan model lama sebelum dipakai otomatis.
+   Jika jawaban cocok, klik Simpan jawaban bagus. Jika melenceng, tulis jawaban
+   yang seharusnya dan klik Simpan koreksi. Paling banyak 12 contoh disimpan
+   hanya di browser ini dan dipakai untuk komentar serupa. Ini bukan pelatihan
+   ulang model. Tombol Hapus semua contoh mengosongkan acuan tersebut.
 8. Ketika kamu sudah LIVE, isi username TikTok dan klik Hubungkan komentar.
    Komentar muncul dalam daftar. Klik Jawab di samping komentar untuk
    mengetes. Centang Jawab otomatis hanya setelah tes berhasil.
