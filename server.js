@@ -295,7 +295,6 @@ async function connectLive(req, res) {
     const { TikTokLiveConnection } = sdk;
     const connection = new TikTokLiveConnection(username, { processInitialData: false });
     liveConnection = connection;
-    const giftCatalog = new Map();
     const seenLikeIds = new Map();
     let chatCount = 0;
     let websocketMessages = 0;
@@ -321,7 +320,7 @@ async function connectLive(req, res) {
     });
     connection.on('gift', data => {
       if (liveConnection !== connection) return;
-      const event = normalizeGift(data, giftCatalog);
+      const event = normalizeGift(data);
       if (event) emit(event);
     });
     connection.on('like', data => {
@@ -350,11 +349,6 @@ async function connectLive(req, res) {
     const state = await connection.connect();
     console.log(`TikTok: terhubung ke room ${state?.roomId || '(ID tidak tersedia)'}. Menunggu chat, gift, dan like.`);
     liveUsername = username;
-    connection.fetchAvailableGifts().then(gifts => {
-      if (liveConnection !== connection || !Array.isArray(gifts)) return;
-      for (const gift of gifts) if (gift.id != null) giftCatalog.set(String(gift.id), gift);
-      console.log(`TikTok: katalog ${giftCatalog.size} gift siap untuk membaca harga.`);
-    }).catch(err => console.log(`TikTok: harga dari katalog gift belum tersedia (${err.message}).`));
     emit({ type: 'status', message: `Terhubung ke LIVE @${username}.` });
     send(res, 200, { message: `Terhubung ke LIVE @${username}.` });
   } catch (err) {
