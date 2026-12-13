@@ -56,7 +56,7 @@
     <button id="previewSurprised" type="button">Coba ekspresi kaget</button>
     <section class="screen">
       <h2>Lihat pertandingan dari jendela game</h2>
-      <p class="hint">Pilih jendela Asure yang sama seperti sumber di LIVE Studio. Untuk Country Push, kotak Wins dicari otomatis. Jika kotaknya salah atau angka tak terbaca, tandai manual angka Wins di bagian atas. Jangan pilih jendela LIVE Studio.</p>
+      <p class="hint">Pilih jendela Asure yang sama seperti sumber di LIVE Studio. Pembaca ini memahami angka Wins, mobil pendorong, dan arah bar VS; belum memahami seluruh adegan game. Jika kotak Wins otomatis gagal, tandai manual kedua angka di bagian atas. Jangan pilih jendela LIVE Studio.</p>
       <button id="pickGame" type="button">Pilih jendela game</button>
       <button id="stopGame" type="button" disabled>Berhenti melihat</button>
       <button id="autoWins" type="button" disabled>Cari kotak Wins otomatis</button>
@@ -66,7 +66,7 @@
       <button id="sayScores" type="button" disabled>Bacakan kondisi sekarang</button>
       <label><input id="autoScores" type="checkbox" checked> Baca otomatis setiap 8 detik</label>
       <label><input id="extraHud" type="checkbox" checked> Baca mobil pendorong dan arah dorongan Country Push (matikan jika terasa berat)</label>
-      <label><input id="scoreReactions" type="checkbox"> Host komentari perubahan skor dan arah dorongan saat LIVE</label>
+      <label><input id="scoreReactions" type="checkbox" checked> Host komentari perubahan skor, jumlah mobil, dan arah dorongan saat LIVE</label>
       <p class="hint" id="screenStatus" role="status">Belum memilih jendela game.</p>
       <div id="screenPreview" class="screen-preview" hidden>
         <video id="screenVideo" autoplay muted playsinline></video>
@@ -136,9 +136,9 @@
       <button id="connect">Hubungkan komentar</button>
       <button id="disconnect">Putuskan</button>
       <p id="liveStatus" role="status">Belum terhubung.</p>
-      <label><input type="checkbox" id="auto"> Jawab komentar otomatis (maksimal satu jawaban setiap 15 detik; pesan pilih tim dilewati)</label>
-      <label><input type="checkbox" id="autoGifts"> Ucapkan terima kasih saat ada gift (maksimal sekali setiap 20 detik)</label>
-      <label><input type="checkbox" id="autoLikes"> Ucapkan terima kasih saat satu penonton mencapai target like</label>
+      <label><input type="checkbox" id="auto" checked> Jawab komentar otomatis (maksimal satu jawaban setiap 15 detik; pesan pilih tim dilewati)</label>
+      <label><input type="checkbox" id="autoGifts" checked> Ucapkan terima kasih saat ada gift (maksimal sekali setiap 20 detik)</label>
+      <label><input type="checkbox" id="autoLikes" checked> Ucapkan terima kasih saat satu penonton mencapai target like</label>
       <label><input type="checkbox" id="autoFollows" checked> Sapa penonton yang baru follow</label>
       <label><input type="checkbox" id="autoJoins" checked> Sambut penonton yang masuk (dibatasi agar chat tetap didahulukan)</label>
       <p class="hint">Sapaan masuk paling sering sekali per 35 detik dan hanya untuk event masuk yang benar-benar diterima dari TikTok.</p>
@@ -155,7 +155,7 @@
       <label><input type="checkbox" id="idleChat" checked> Host aktif membuka obrolan saat belum ada yang perlu dijawab</label>
       <label for="idleInterval">Jeda antartopik host (detik)</label>
       <input id="idleInterval" type="number" min="25" max="120" value="40">
-      <p class="hint">Awalnya sekitar 40 detik setelah host selesai bicara. Host bisa bertanya, menanggapi suasana game berdasarkan informasi yang tersedia, atau mengajak ngobrol. Komentar, gift, follow, like, dan perubahan skor didahulukan.</p>
+      <p class="hint">Awalnya sekitar 40 detik setelah host selesai bicara. Jika jendela game dipilih dan HUD terbaca, host juga menyebut angka Wins, mobil pendorong, atau arah dorongan yang terverifikasi. Gift dan chat didahulukan; sapaan sosial, perubahan game, lalu obrolan sepi menyusul.</p>
       <p class="hint">Host mengingat beberapa topik dari chat nyata hingga 5 menit dalam sesi ini. Ingatan hanya ada di aplikasi lokal dan hilang saat koneksi LIVE diputus.</p>
       <button id="forgetChat" type="button">Lupakan obrolan sesi ini</button>
       <p id="memoryStatus" class="hint" role="status"></p>
@@ -191,6 +191,7 @@
     const screenStatus = document.getElementById('screenStatus');
     const scoreAreas = { left:null, right:null };
     let manualWins = false;
+    let autoBoxMisses = 0;
     let screenStream = null;
     let selectingScore = null;
     let dragStart = null;
@@ -204,6 +205,8 @@
     let candidateCars = null;
     let carReads = 0;
     let verifiedCars = null;
+    let lastVerifiedCars = null;
+    let pendingCarReaction = null;
     let candidateBar = null;
     let barReads = 0;
     let verifiedBar = null;
@@ -223,9 +226,12 @@
       verifiedScore = null;
       lastVerifiedScore = null;
       pendingScoreReaction = null;
+      autoBoxMisses = 0;
       candidateCars = null;
       carReads = 0;
       verifiedCars = null;
+      lastVerifiedCars = null;
+      pendingCarReaction = null;
       candidateBar = null;
       barReads = 0;
       verifiedBar = null;
@@ -393,13 +399,18 @@
       try {
         if (!manualWins) {
           const boxes = isCountryPush() ? detectWinAreas() : null;
-          scoreAreas.left = boxes?.left || null;
-          scoreAreas.right = boxes?.right || null;
-          drawScoreAreas();
           if (!boxes) {
-            resetScores();
-            screenStatus.textContent = 'Kotak Wins otomatis belum ditemukan. Pilih Country Push atau tandai kedua angka Wins manual.';
-            return;
+            autoBoxMisses++;
+            if (!scoreAreas.left || !scoreAreas.right || autoBoxMisses > 3) {
+              screenStatus.textContent = 'Kotak Wins belum ditemukan. Pastikan seluruh papan skor terlihat, atau tandai kedua angka Wins manual.';
+              return;
+            }
+            screenStatus.textContent = 'Pencarian kotak sesaat gagal; mencoba posisi Wins terakhir.';
+          } else {
+            autoBoxMisses = 0;
+            scoreAreas.left = boxes.left;
+            scoreAreas.right = boxes.right;
+            drawScoreAreas();
           }
         }
         const countryPush = document.getElementById('extraHud').checked && isCountryPush();
@@ -420,32 +431,42 @@
           const key = `${data.left.score}:${data.right.score}`;
           candidateCount = key === candidateScore ? candidateCount + 1 : 1;
           candidateScore = key;
-          verifiedScore = candidateCount >= 2 ? { indonesia:data.left.score, malaysia:data.right.score, at:Date.now() } : null;
-          if (verifiedScore) {
-            if (lastVerifiedScore && (lastVerifiedScore.indonesia !== verifiedScore.indonesia || lastVerifiedScore.malaysia !== verifiedScore.malaysia) &&
+          if (candidateCount >= 2) {
+            verifiedScore = { indonesia:data.left.score, malaysia:data.right.score, at:Date.now() };
+            if (lastVerifiedScore && Date.now() - lastVerifiedScore.at < 60000 &&
+                (lastVerifiedScore.indonesia !== verifiedScore.indonesia || lastVerifiedScore.malaysia !== verifiedScore.malaysia) &&
                 liveConnected && document.getElementById('scoreReactions').checked) {
               pendingScoreReaction = { before:lastVerifiedScore, after:verifiedScore, at:Date.now() };
             }
             lastVerifiedScore = verifiedScore;
           }
-        } else { candidateScore = null; candidateCount = 0; verifiedScore = null; lastVerifiedScore = null; pendingScoreReaction = null; }
+        } else { candidateScore = null; candidateCount = 0; if (!activeScores()) verifiedScore = null; }
         if (Number.isInteger(data.countLeft?.score) && Number.isInteger(data.countRight?.score)) {
           const carKey = `${data.countLeft.score}:${data.countRight.score}`;
           carReads = carKey === candidateCars ? carReads + 1 : 1;
           candidateCars = carKey;
-          verifiedCars = carReads >= 2 ? { indonesia:data.countLeft.score, malaysia:data.countRight.score, at:Date.now() } : null;
-        } else { candidateCars = null; carReads = 0; verifiedCars = null; }
+          if (carReads >= 2) {
+            const next = { indonesia:data.countLeft.score, malaysia:data.countRight.score, at:Date.now() };
+            if (lastVerifiedCars && Date.now() - lastVerifiedCars.at < 60000 &&
+                (lastVerifiedCars.indonesia !== next.indonesia || lastVerifiedCars.malaysia !== next.malaysia) &&
+                liveConnected && document.getElementById('scoreReactions').checked)
+              pendingCarReaction = { before:lastVerifiedCars, after:next, at:Date.now() };
+            verifiedCars = next;
+            lastVerifiedCars = next;
+          }
+        } else { candidateCars = null; carReads = 0; if (verifiedCars && Date.now() - verifiedCars.at >= 45000) verifiedCars = null; }
         if (bar) {
           barReads = bar.leader === candidateBar ? barReads + 1 : 1;
           candidateBar = bar.leader;
-          verifiedBar = barReads >= 2 ? { ...bar, at:Date.now() } : null;
+          if (barReads >= 2) verifiedBar = { ...bar, at:Date.now() };
           if (verifiedBar) {
-            if (lastVerifiedBar && lastVerifiedBar.leader !== verifiedBar.leader && verifiedBar.leader !== 'imbang' &&
+            if (lastVerifiedBar && Date.now() - lastVerifiedBar.at < 60000 &&
+                lastVerifiedBar.leader !== verifiedBar.leader && verifiedBar.leader !== 'imbang' &&
                 liveConnected && document.getElementById('scoreReactions').checked && !pendingScoreReaction)
               pendingBarReaction = { from:lastVerifiedBar.leader, to:verifiedBar.leader, at:Date.now() };
             lastVerifiedBar = verifiedBar;
           }
-        } else { candidateBar = null; barReads = 0; verifiedBar = null; }
+        } else { candidateBar = null; barReads = 0; if (verifiedBar && Date.now() - verifiedBar.at >= 45000) verifiedBar = null; }
         const barText = countryPush ? verifiedBar
           ? ` Dorongan ${verifiedBar.leader === 'imbang' ? 'masih seimbang' : `${verifiedBar.leader === 'indonesia' ? 'Indonesia' : 'Malaysia'} unggul`}.`
           : ' Penanda VS belum terbaca.' : '';
@@ -455,7 +476,7 @@
           : manualWins ? 'Angka Wins belum jelas. Tandai ulang kotak manual tepat pada angka Wins.'
             : 'Angka Wins otomatis belum jelas. Tandai kedua angka Wins manual jika tetap gagal.';
         screenStatus.textContent = `${winsText}${barText}${carText}`;
-      } catch (err) { resetScores(); if (stream === screenStream) screenStatus.textContent = err.message; }
+      } catch (err) { if (stream === screenStream) screenStatus.textContent = err.message; }
       finally { readingScore = false; updateScoreButtons(); }
     }
     document.getElementById('readScores').addEventListener('click', readGameScores);
@@ -749,6 +770,12 @@
     const autoLikes = document.getElementById('autoLikes');
     const autoFollows = document.getElementById('autoFollows');
     const autoJoins = document.getElementById('autoJoins');
+    for (const id of ['auto','autoGifts','autoLikes','autoFollows','autoJoins','idleChat','autoScores','extraHud','scoreReactions']) {
+      const toggle = document.getElementById(id);
+      const saved = localStorage.getItem(`vtuber-toggle-${id}`);
+      if (saved === 'true' || saved === 'false') toggle.checked = saved === 'true';
+      toggle.addEventListener('change', () => localStorage.setItem(`vtuber-toggle-${id}`, String(toggle.checked)));
+    }
     const likeProgress = document.getElementById('likeProgress');
     const mediumGift = document.getElementById('mediumGift');
     const bigGift = document.getElementById('bigGift');
@@ -825,7 +852,9 @@
         if (Date.now() - item.at > (item.type === 'join' ? 45000 : 60000) || !enabled) reactionQueue.splice(i, 1);
       }
       if (!reactionQueue.length || button.disabled || speaking || Date.now() - lastChatAt < 4000 || Date.now() - lastReactionAt < 20000) return;
-      if (reactionQueue[0].type === 'join' && (pendingAutoChat || Date.now() - lastJoinGreetingAt < 35000)) return;
+      // A real chat takes precedence over social acknowledgements; gifts still go first.
+      if (pendingAutoChat && reactionQueue[0].type !== 'gift') return;
+      if (reactionQueue[0].type === 'join' && Date.now() - lastJoinGreetingAt < 35000) return;
       const item = reactionQueue.shift();
       const { line, mood } = reactionLine(item);
       lastReactionAt = Date.now();
@@ -868,6 +897,8 @@
       const push = scene?.leader === 'imbang' ? ' Dorongan kedua tim masih seimbang.'
         : scene?.leader ? ` Dorongan ${scene.leader === 'indonesia' ? 'Indonesia' : 'Malaysia'} sedang unggul.` : '';
       pendingScoreReaction = null;
+      pendingCarReaction = null;
+      pendingBarReaction = null;
       lastScoreReactionAt = Date.now();
       button.disabled = true;
       const description = (line + cars + push).trim();
@@ -879,17 +910,27 @@
     function reactToScoreChange() {
       if (pendingScoreReaction && Date.now() - pendingScoreReaction.at > 40000) pendingScoreReaction = null;
       if (pendingBarReaction && Date.now() - pendingBarReaction.at > 40000) pendingBarReaction = null;
-      if (!pendingScoreReaction && !pendingBarReaction) return;
+      if (pendingCarReaction && Date.now() - pendingCarReaction.at > 40000) pendingCarReaction = null;
+      if (!pendingScoreReaction && !pendingBarReaction && !pendingCarReaction) return;
       if (!liveConnected || !document.getElementById('scoreReactions').checked ||
-          (pendingScoreReaction && !activeScores()) || (pendingBarReaction && !activeScene()?.leader)) {
-        pendingScoreReaction = null; pendingBarReaction = null; return;
+          (pendingScoreReaction && !activeScores())) {
+        pendingScoreReaction = null; pendingCarReaction = null; pendingBarReaction = null; return;
       }
-      if (button.disabled || speaking || reactionQueue.length || Date.now() - lastActivity < 8000 || Date.now() - lastScoreReactionAt < 30000) return;
+      if (pendingBarReaction && !activeScene()?.leader) pendingBarReaction = null;
+      if (pendingCarReaction && activeScene()?.carsIndonesia == null) pendingCarReaction = null;
+      if (!pendingScoreReaction && !pendingBarReaction && !pendingCarReaction) return;
+      if (button.disabled || speaking || reactionQueue.length || pendingAutoChat || Date.now() - lastActivity < 8000 || Date.now() - lastScoreReactionAt < 30000) return;
       let change;
       if (pendingScoreReaction) {
         const { before, after } = pendingScoreReaction;
         change = `Angka Wins Indonesia ${before.indonesia} menjadi ${after.indonesia}; Malaysia ${before.malaysia} menjadi ${after.malaysia}.`;
         pendingScoreReaction = null;
+        pendingCarReaction = null;
+        pendingBarReaction = null;
+      } else if (pendingCarReaction) {
+        const { before, after } = pendingCarReaction;
+        change = `Mobil pendorong Indonesia ${before.indonesia} menjadi ${after.indonesia}; Malaysia ${before.malaysia} menjadi ${after.malaysia}. Jangan mengarang siapa yang mengirim atau penyebabnya.`;
+        pendingCarReaction = null;
         pendingBarReaction = null;
       } else {
         const { to } = pendingBarReaction;
@@ -897,6 +938,8 @@
         pendingBarReaction = null;
       }
       lastScoreReactionAt = Date.now();
+      lastSceneCommentaryAt = lastScoreReactionAt;
+      lastSceneCommentaryKey = currentSceneKey();
       answerComment('penonton', change, true, true);
     }
     setInterval(reactToScoreChange, 3000);
@@ -1012,7 +1055,7 @@
     function maybeAnswerPendingChat() {
       if (!pendingAutoChat) return;
       if (!liveConnected || !document.getElementById('auto').checked || Date.now() - pendingAutoChat.at > 45000) { pendingAutoChat = null; return; }
-      if (button.disabled || speaking || Date.now() - lastAuto < 15000) return;
+      if (button.disabled || speaking || reactionQueue.some(item => item.type === 'gift') || Date.now() - lastAuto < 15000) return;
       const { viewer, comment } = pendingAutoChat;
       pendingAutoChat = null;
       lastAuto = Date.now();
@@ -1049,11 +1092,36 @@
       'Bercanda tentang deg-degan melihat dua mobil saling dorong; jangan menyatakan kejadian baru.',
       'Undang penonton mengajak teman ikut dukung tim, tanpa mengklaim ada orang yang baru masuk.'
     ];
+    let lastSceneCommentaryAt = 0;
+    let lastSceneCommentaryKey = '';
+    function currentSceneKey() {
+      const scores = activeScores(), scene = activeScene();
+      if (!scores && !scene) return '';
+      return JSON.stringify({ wins:scores ? [scores.indonesia,scores.malaysia] : null,
+        cars:scene?.carsIndonesia != null && scene?.carsMalaysia != null ? [scene.carsIndonesia,scene.carsMalaysia] : null,
+        leader:scene?.leader || null });
+    }
+    function nextIdlePrompt() {
+      const key = currentSceneKey();
+      const now = Date.now();
+      if (key && (key !== lastSceneCommentaryKey || now - lastSceneCommentaryAt >= 150000)) {
+        lastSceneCommentaryAt = now;
+        lastSceneCommentaryKey = key;
+        const scores = activeScores(), scene = activeScene();
+        const facts = [scores ? `Wins Indonesia ${scores.indonesia}, Malaysia ${scores.malaysia}` : '',
+          scene?.carsIndonesia != null && scene?.carsMalaysia != null
+            ? `mobil pendorong Indonesia ${scene.carsIndonesia}, Malaysia ${scene.carsMalaysia}` : '',
+          scene?.leader ? `arah dorongan ${scene.leader}` : ''].filter(Boolean).join('; ');
+        return `Data HUD yang baru terverifikasi: ${facts}. Komentari keadaan Country Push ini dengan satu kalimat natural, ajak penonton ikut ngobrol. Jangan mengaku ada mobil bergerak, gift, pemenang baru, atau perubahan skor tanpa data.`;
+      }
+      return idlePrompts[idleTurn++ % idlePrompts.length];
+    }
     setInterval(() => {
-      if ((!liveConnected && !previewMode.checked) || !idleChat.checked || reactionQueue.length || pendingAutoChat || pendingScoreReaction || button.disabled || speaking) return;
+      if ((!liveConnected && !previewMode.checked) || !idleChat.checked || reactionQueue.length || pendingAutoChat ||
+          pendingScoreReaction || pendingCarReaction || pendingBarReaction || button.disabled || speaking) return;
       if (Date.now() - lastChatAt < 8000 || Date.now() - lastHostSpokeAt < setting(idleInterval) * 1000) return;
       lastHostSpokeAt = Date.now();
-      answerComment('penonton', idlePrompts[idleTurn++ % idlePrompts.length], true);
+      answerComment('penonton', nextIdlePrompt(), true);
     }, 2000);
   </script>
 </body>

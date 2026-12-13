@@ -223,6 +223,17 @@ async function main() {
     const knownScore = await post('/api/reply', { ...input, comment:'sekarang Indonesia menang berapa kali?',
       scores:{ indonesia:2, malaysia:1, at:Date.now() } });
     assert.match(knownScore.answer, /Indonesia 2, Malaysia 1/);
+    const snapshot = await post('/api/reply', { ...input, idle:true,
+      comment:'Data HUD yang baru terverifikasi: Wins Indonesia 2, Malaysia 1; mobil pendorong Indonesia 4, Malaysia 0.',
+      scores:{ indonesia:2, malaysia:1, at:Date.now() },
+      scene:{ carsIndonesia:4, carsMalaysia:0, leader:'indonesia', at:Date.now() } });
+    assert.equal(snapshot.source, 'direct');
+    assert.match(snapshot.answer, /Wins Indonesia 2, Malaysia 1.*mobil pendorong 4 lawan 0.*indonesia lagi unggul/i);
+    const carHighlight = await post('/api/reply', { ...input, idle:true, event:true,
+      comment:'Mobil pendorong Indonesia 3 menjadi 4; Malaysia 0 menjadi 0. Jangan mengarang penyebabnya.',
+      scene:{ carsIndonesia:4, carsMalaysia:0, leader:'indonesia', at:Date.now() } });
+    assert.equal(carHighlight.source, 'direct');
+    assert.match(carHighlight.answer, /Indonesia 4, Malaysia 0/);
     const casual = await post('/api/reply', { ...input, comment:'lagi ngapain?' });
     assert.doesNotMatch(casual.answer, /lagi nih|kamu sih\?/i);
     const followup = await post('/api/reply', { ...input, comment:'aku juga lagi santai sambil nonton kamu' });

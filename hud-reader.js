@@ -39,21 +39,24 @@ if (typeof module !== 'undefined') module.exports = { readHudBar };
 function findWinBoxes(pixels, width, height) {
   if (!pixels || width < 500 || height < 120 || pixels.length < width * height * 4) return null;
   const scale = width / 1917;
-  const redX = Math.round(width * 0.10);
   let top = -1;
   for (let y = 0; y < Math.min(height * 0.7, width * 0.22); y++) {
-    const i = (y * width + redX) * 4;
-    if (pixels[i] > 85 && pixels[i + 1] < 100 && pixels[i] > pixels[i + 2] * 1.5) { top = y; break; }
+    let redSamples = 0;
+    for (const fraction of [0.085, 0.10, 0.115, 0.13]) {
+      const i = (y * width + Math.round(width * fraction)) * 4;
+      if (pixels[i] > 80 && pixels[i + 1] < 135 && pixels[i] > pixels[i + 2] * 1.35) redSamples++;
+    }
+    if (redSamples >= 2) { top = y; break; }
   }
   if (top < 0) return null;
   const y0 = Math.max(0, Math.round(top + 40 * scale));
   const y1 = Math.min(height, Math.round(top + 115 * scale));
-  const locate = (from, to) => {
+  const locate = (from, to, threshold) => {
     const x0 = Math.round(width * from), x1 = Math.round(width * to);
     const visited = new Uint8Array((x1 - x0) * (y1 - y0));
     const white = (x, y) => {
       const i = (y * width + x) * 4;
-      return pixels[i] >= 210 && pixels[i + 1] >= 210 && pixels[i + 2] >= 210 && pixels[i + 3] >= 200;
+      return pixels[i] >= threshold && pixels[i + 1] >= threshold && pixels[i + 2] >= threshold && pixels[i + 3] >= 200;
     };
     const groups = [];
     for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
@@ -76,7 +79,7 @@ function findWinBoxes(pixels, width, height) {
     }
     groups.sort((a, b) => b.count - a.count);
     const main = groups[0];
-    if (!main || main.count < 200 * scale * scale || main.maxY - main.minY < 30 * scale) return null;
+    if (!main || main.count < (threshold === 210 ? 200 : 110) * scale * scale || main.maxY - main.minY < 30 * scale) return null;
     const sameLine = groups.filter(g => g.count > main.count * 0.16 &&
       g.maxY - g.minY > (main.maxY - main.minY) * 0.6 &&
       Math.abs((g.minY + g.maxY) - (main.minY + main.maxY)) < 22 * scale &&
@@ -89,7 +92,8 @@ function findWinBoxes(pixels, width, height) {
       h:Math.min(height - boxY, maxY - minY + 1 + margin * 2),
       oneHint:sameLine.length === 1 && (maxX - minX + 1) / (maxY - minY + 1) < 0.62 ? 1 : null };
   };
-  const left = locate(0.10, 0.17), right = locate(0.83, 0.90);
+  const left = locate(0.10, 0.17, 210) || locate(0.10, 0.17, 175);
+  const right = locate(0.83, 0.90, 210) || locate(0.83, 0.90, 175);
   return left && right ? { left, right } : null;
 }
 

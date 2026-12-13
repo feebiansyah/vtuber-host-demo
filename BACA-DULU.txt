@@ -102,6 +102,24 @@ simpan lewat panel tetap lebih diutamakan daripada contoh bawaan.
 
 MEMBACA HUD COUNTRY PUSH (OPSIONAL)
 
+Pembaca ini hanya mengenali Wins, jumlah mobil pendorong, dan arah bar VS.
+Ia belum memahami seluruh animasi atau kejadian di layar seperti manusia.
+Sumber jendela game harus dipilih lagi setiap kali panel Chrome dimulai ulang;
+browser tidak mengizinkan aplikasi memilih jendela secara otomatis.
+Pilihan respons otomatis, gift, like, follow, join, pembaca HUD, dan komentar
+game sekarang tersimpan di browser. Jika kamu tidak ingin salah satunya
+berbicara, hilangkan centang di panel.
+
+Saat satu frame gagal menemukan kotak Wins, aplikasi mencoba posisi terakhir
+dan mempertahankan angka terverifikasi sampai kedaluwarsa. Pencarian kotak
+lebih toleran terhadap tampilan yang redup, tetapi jika gagal terus,
+tandai kedua angka Wins manual. Host mengutamakan gift dan chat; perubahan
+Wins, mobil pendorong, dan arah VS dibicarakan saat antrean lebih penting
+sudah kosong. Saat tidak ada perubahan, host sesekali membahas HUD yang
+masih terbaca dan selebihnya membuka topik LIVE. Jika Ollama terlalu lama,
+host memakai kalimat cadangan agar tidak terus diam; jawaban seperti ini
+tidak akan selalu menjawab isi pertanyaan penonton.
+
 1. Di panel Chrome klik Pilih jendela game, lalu pilih jendela game Asure.
    Ini berbeda dari sumber Window Capture di TikTok LIVE Studio; keduanya
    menangkap jendela game yang sama. Jangan pilih jendela LIVE Studio.
