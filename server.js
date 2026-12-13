@@ -3,6 +3,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const { normalizeGift, normalizeLike } = require('./gift-event');
+const { normalizeJoin } = require('./live-member');
 const { replyMood } = require('./reply-mood');
 
 const HOST = '127.0.0.1';
@@ -23,10 +24,10 @@ let lastUsedLiveChatAt = 0;
 let idleFallbackTurn = 0;
 let gameIntroTurn = 0;
 const idleFallbacks = [
-  'Kalau lagi santai sambil nonton, biasanya kalian ngemil apa?',
-  'Menurut kalian, bagian paling seru dari pertandingan ini apa?',
-  'Aku penasaran, hari ini kalian lagi santai atau masih sibuk?',
-  'Kalau bebas pilih, kalian lebih suka game yang ramai atau yang santai?'
+  'Chat lagi adem nih, tim Indonesia sama Malaysia masih ada yang jagain nggak?',
+  'Menurut kalian, tim mana yang bakal lebih dulu dorong mobilnya sampai depan?',
+  'Kalau kamu baru mampir, boleh ketik Indonesia atau Malaysia buat pilih tim ya.',
+  'Kalau lagi dukung timmu, tap tap layar juga boleh. Aku pengin lihat live ini makin ramai!'
 ];
 let ocrWorkerPromise;
 let ocrBusy = false;
@@ -142,7 +143,12 @@ function validSpokenIndonesian(answer) {
 }
 
 function isGameComment(comment) {
-  return /\b(country push|game|permainan|main apa|cara (ikut|main)|tim|indonesia|malaysia|bus|skor|like|gift|rose|menang|kalah)\b/i.test(comment);
+  return /\b(country push|game|permainan|main apa|cara (ikut|main)|tim|indonesia|malaysia|bus(?:nya)?|mobil(?:nya|ku|mu)?|dorong|gerak|macet|skor|like|gift|rose|menang|kalah)\b/i.test(comment);
+}
+
+function asksWhyCarStopped(comment) {
+  return /\b(?:mobil(?:nya|ku|mu)?|bus(?:nya)?)\b/i.test(comment) &&
+    /\b(?:diam|mandek|macet|berhenti)\b|\b(?:nggak|ga|gak|enggak|tidak|ngga|nga|belum)\b.{0,25}\b(?:gerak|jalan)\b/i.test(comment);
 }
 
 function safeViewerName(viewer) {
@@ -184,6 +190,7 @@ function relevantAnswer(answer, gameRelated, idle) {
 
 function addressesComment(answer, comment, gameRelated, idle, viewer, hostName, game) {
   if (!relevantAnswer(answer, gameRelated, idle)) return false;
+  if (idle && /\b(?:makasih|terima kasih)\b.{0,40}\b(?:gift|hadiah|follow|join)\b|\b(?:baru|barusan|tadi)\b.{0,35}\b(?:gift|hadiah|follow|masuk|join)\b/i.test(answer)) return false;
   if (!idle && (answer.length > 200 || (answer.match(/[.!?]+(?:\s|$)/g) || []).length > 2)) return false;
   if (!idle && /\blagi nih\b|\bkamu sih\s*\?/i.test(answer)) return false;
   if (!idle && /\budah santainya\b/i.test(answer)) return false;
@@ -259,6 +266,8 @@ async function reply(req, res) {
       return directReply(answer);
     }
     if (!idle && asksHostAge(comment) && hostAge) return directReply(`Aku ${hostAge} tahun. Kenapa, kamu kira aku umur berapa?`);
+    if (!idle && /\bcountry push\b/i.test(game) && asksWhyCarStopped(comment))
+      return directReply('Kalau mobilnya diam, coba ketik Indonesia atau Malaysia buat pilih tim. Kalau masih belum bergerak, koneksi game ke LIVE perlu dicek.');
     if (!idle && /\bcountry push\b/i.test(game) && asksGameIntro(comment)) {
       const lines = [
         'Ini Country Push. Ketik Indonesia atau Malaysia di chat buat pilih tim; like dan gift bisa bantu bus sesuai aturan game.',
@@ -287,7 +296,7 @@ async function reply(req, res) {
       hostBio ? `Identitas dan cerita karakter yang boleh dipakai secara konsisten jika relevan: ${hostBio}` : 'Latar pribadi karakter belum ditentukan; jangan mengarang sekolah, pekerjaan, keluarga, lokasi, atau pengalaman pribadi.',
       hostSpeech ? `Kebiasaan cara bicara karakter: ${hostSpeech}` : '',
       hostReactions ? `Kebiasaan bereaksi terhadap penonton: ${hostReactions}` : '',
-      'Baca komentar terakhir dan jawab pertanyaan tepat sasaran terlebih dahulu. Jika topiknya di luar game, tetap bahas topik itu tanpa menyebut game, tim, like, atau gift. Kalau penonton menyambung obrolan, akui komentarnya lalu maju ke topik kecil berikutnya, jangan ulang pertanyaan yang baru dijawab.',
+      'Baca komentar terakhir dan jawab inti pertanyaan dengan tepat sebelum bercanda atau balik bertanya. Jangan menafsirkan pertanyaan teknis sebagai candaan atau mengarang penyebab/kejadian. Jika tidak tahu, akui singkat tanpa menebak. Jika topiknya di luar game, tetap bahas topik itu tanpa menyebut game, tim, like, atau gift. Kalau penonton menyambung obrolan, akui komentarnya lalu maju ke topik kecil berikutnya, jangan ulang pertanyaan yang baru dijawab.',
       'Maksimal dua kalimat pendek. Pakai aku dan kamu; jawab inti pertanyaan dulu dengan bahasa obrolan streamer Indonesia yang wajar. Jangan memaksakan slang seperti "buset", "wkwk", atau "serius?" pada setiap jawaban. Jangan menyebut nama penonton di setiap respons. Boleh balik bertanya jika alami.',
       'Mood berubah mengikuti komentar dan kejadian nyata: kadang antusias, jahil, kaget, lembut, atau sebal bercanda. Kalau penonton mengusili atau mengejek, boleh menegur atau pura-pura kesal dengan jawaban yang tetap nyambung; jangan tiba-tiba marah atau menghina orang. Jika komentar sedih atau serius, tanggapi dengan empati tanpa bercanda.',
       'Sebut diri sendiri aku, jangan Fanny dari sudut pandang orang ketiga. Jangan menyindir umur, rupa, atau keadaan pribadi penonton. Saat penonton curhat, dengarkan dan beri ruang untuk bercerita; jangan alihkan ke topik lain, memaksa mood membaik, mengaku ikut menangis, atau memberi nasihat panjang.',
@@ -308,7 +317,7 @@ async function reply(req, res) {
       'Penonton: "aku juga lagi santai sambil nonton kamu" Host: "Asik, temenin aku di sini ya. Sambil nonton biasanya kamu ngemil apa?"',
       'Penonton: "sekarang skor berapa?" Host jika skor tidak tersedia: "Skornya belum kebaca jelas, aku nggak mau asal sebut angka."',
       examples.length ? `Contoh jawaban yang dipilih operator untuk komentar serupa (ikuti maksud dan gayanya, jangan menyalin bila pertanyaannya berbeda):\n${examples.map(e => `Penonton: ${e.question}\nHost: ${e.answer}`).join('\n')}` : '',
-      'Jika menyapa tanpa komentar baru, jangan mengaku ada penonton atau hadiah baru. Obrolan proaktif perlu terasa seperti streamer: satu topik ringan, kadang pertanyaan yang mudah dijawab, bervariasi, tidak terus-menerus mengajak memilih tim atau meminta like/gift.',
+      'Jika membuka topik saat chat sepi, bahas LIVE dan Country Push: suasana chat, dukungan tim, persaingan mobil, atau sesekali ajak tap layar. Boleh sesekali menyebut gift sebagai pilihan, tanpa tekanan atau klaim efek yang tidak diketahui. Jangan mengaku ada penonton masuk, follow, gift, perubahan skor, atau aksi game baru kecuali ada data event nyata. Hindari pertanyaan soal makan atau kegiatan sehari-hari berulang.',
       gameRelated
         ? `Hanya untuk pertanyaan tentang game, ini fakta yang diketahui: ${game}. ${seenScores} ${seenHud} ${seenCars} Jangan menebak kondisi permainan saat ini atau arti angka meter.`
         : 'Komentar ini adalah obrolan di luar game. Jawab topik penonton tanpa menyebut game, Country Push, tim, bus, like, atau gift kecuali penonton sendiri menanyakannya.'
@@ -427,6 +436,7 @@ async function connectLive(req, res) {
     liveConnection = connection;
     const seenLikeIds = new Map();
     const seenFollows = new Set();
+    const seenJoins = new Map();
     let chatCount = 0;
     let likeEventCount = 0;
     let websocketMessages = 0;
@@ -484,6 +494,16 @@ async function connectLive(req, res) {
       const viewer = String(data.user?.uniqueId || data.user?.nickname || 'penonton').slice(0, 40);
       console.log(`TikTok: @${viewer} mengikuti LIVE.`);
       emit({ type:'follow', viewer });
+    });
+    connection.on('member', data => {
+      if (liveConnection !== connection) return;
+      const join = normalizeJoin(data);
+      if (!join) return;
+      const now = Date.now();
+      if (now - (seenJoins.get(join.id) || 0) < 10 * 60 * 1000) return;
+      seenJoins.set(join.id, now);
+      if (seenJoins.size > 500) seenJoins.delete(seenJoins.keys().next().value);
+      emit({ type:'join', viewer:join.viewer });
     });
     connection.on('disconnected', () => {
       if (liveConnection === connection) {

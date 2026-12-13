@@ -115,6 +115,7 @@
       <button id="simulateChat" type="button">Simulasikan chat &amp; jawab</button>
       <button id="simulateTopic" type="button">Host sambung topik sekarang</button>
       <button id="simulateFollow" type="button">Simulasikan follow</button>
+      <button id="simulateJoin" type="button">Simulasikan penonton masuk</button>
       <p id="simulationStatus" class="hint" role="status"></p>
     </section>
     <section class="feedback">
@@ -139,6 +140,9 @@
       <label><input type="checkbox" id="autoGifts"> Ucapkan terima kasih saat ada gift (maksimal sekali setiap 20 detik)</label>
       <label><input type="checkbox" id="autoLikes"> Ucapkan terima kasih saat satu penonton mencapai target like</label>
       <label><input type="checkbox" id="autoFollows" checked> Sapa penonton yang baru follow</label>
+      <label><input type="checkbox" id="autoJoins" checked> Sambut penonton yang masuk (dibatasi agar chat tetap didahulukan)</label>
+      <p class="hint">Sapaan masuk paling sering sekali per 35 detik dan hanya untuk event masuk yang benar-benar diterima dari TikTok.</p>
+      <p id="joinStatus" class="hint" role="status">Belum ada penonton masuk yang terbaca.</p>
       <p id="likeProgress" class="hint" role="status">Belum ada event like yang terbaca dalam sesi ini.</p>
       <div class="react-settings">
         <label for="mediumGift">Gift seru mulai total koin<input id="mediumGift" type="number" min="2" max="999999" value="10"></label>
@@ -560,6 +564,8 @@
     let lastReactionAt = 0;
     let lastChatAt = 0;
     let followTurn = 0;
+    let joinTurn = 0;
+    let lastJoinGreetingAt = 0;
     let currentMood = 'normal';
     let idleTurn = 0;
     let mouthTimer;
@@ -731,9 +737,18 @@
       if (autoFollows.checked) enqueueReaction({ type:'follow', viewer });
       else simulationStatus.textContent = 'Centang Sapa penonton yang baru follow untuk mendengar reaksinya.';
     });
+    document.getElementById('simulateJoin').addEventListener('click', () => {
+      if (liveConnected || !previewMode.checked) { simulationStatus.textContent = 'Aktifkan tes lokal dan putuskan koneksi LIVE dahulu.'; return; }
+      const viewer = document.getElementById('viewer').value.trim();
+      if (!viewer) { simulationStatus.textContent = 'Isi Nama penonton dahulu.'; return; }
+      simulationStatus.textContent = `Simulasi ${viewer} masuk ke LIVE dimasukkan ke antrean sapaan.`;
+      if (autoJoins.checked) enqueueReaction({ type:'join', viewer });
+      else simulationStatus.textContent = 'Centang Sambut penonton yang masuk untuk mendengar sapaannya.';
+    });
     const autoGifts = document.getElementById('autoGifts');
     const autoLikes = document.getElementById('autoLikes');
     const autoFollows = document.getElementById('autoFollows');
+    const autoJoins = document.getElementById('autoJoins');
     const likeProgress = document.getElementById('likeProgress');
     const mediumGift = document.getElementById('mediumGift');
     const bigGift = document.getElementById('bigGift');
@@ -769,7 +784,7 @@
     }
     function enqueueReaction(event) {
       const item = { ...event, at:Date.now() };
-      const priority = { gift:0, follow:1, like:2 };
+      const priority = { gift:0, follow:1, like:2, join:3 };
       const firstLowerPriority = reactionQueue.findIndex(entry => priority[entry.type] > priority[item.type]);
       if (firstLowerPriority < 0) reactionQueue.push(item);
       else reactionQueue.splice(firstLowerPriority, 0, item);
@@ -786,6 +801,14 @@
         ];
         return { line:lines[followTurn++ % lines.length], mood:'excited' };
       }
+      if (item.type === 'join') {
+        const lines = [
+          `Eh, ${who} masuk! Welcome ya, pilih tim Indonesia atau Malaysia di chat kalau mau ikutan.`,
+          `Halo ${who}, selamat datang! Lagi Country Push nih, kamu mau dukung tim yang mana?`,
+          `${who}, welcome ke live! Santai aja, kalau mau ikut main tinggal pilih tim di chat.`
+        ];
+        return { line:lines[joinTurn++ % lines.length], mood:'normal' };
+      }
       const gift = cleanName(item.giftName, 'hadiah');
       const total = Number.isSafeInteger(item.totalCoins) && item.totalCoins > 0 ? item.totalCoins : null;
       const high = Math.max(setting(bigGift), setting(mediumGift) + 1);
@@ -798,12 +821,15 @@
       if (!liveConnected && !previewMode.checked) { reactionQueue.length = 0; return; }
       for (let i = reactionQueue.length - 1; i >= 0; i--) {
         const item = reactionQueue[i];
-        const enabled = { gift:autoGifts.checked, follow:autoFollows.checked, like:autoLikes.checked }[item.type];
-        if (Date.now() - item.at > 60000 || !enabled) reactionQueue.splice(i, 1);
+        const enabled = { gift:autoGifts.checked, follow:autoFollows.checked, like:autoLikes.checked, join:autoJoins.checked }[item.type];
+        if (Date.now() - item.at > (item.type === 'join' ? 45000 : 60000) || !enabled) reactionQueue.splice(i, 1);
       }
       if (!reactionQueue.length || button.disabled || speaking || Date.now() - lastChatAt < 4000 || Date.now() - lastReactionAt < 20000) return;
-      const { line, mood } = reactionLine(reactionQueue.shift());
+      if (reactionQueue[0].type === 'join' && (pendingAutoChat || Date.now() - lastJoinGreetingAt < 35000)) return;
+      const item = reactionQueue.shift();
+      const { line, mood } = reactionLine(item);
       lastReactionAt = Date.now();
+      if (item.type === 'join') lastJoinGreetingAt = lastReactionAt;
       button.disabled = true;
       answer.textContent = line;
       speak(line, mood).catch(err => { status.textContent = `Gagal mengucapkan reaksi: ${err.message}`; })
@@ -819,6 +845,9 @@
     } });
     autoFollows.addEventListener('change', () => { if (!autoFollows.checked) {
       for (let i = reactionQueue.length - 1; i >= 0; i--) if (reactionQueue[i].type === 'follow') reactionQueue.splice(i, 1);
+    } });
+    autoJoins.addEventListener('change', () => { if (!autoJoins.checked) {
+      for (let i = reactionQueue.length - 1; i >= 0; i--) if (reactionQueue[i].type === 'join') reactionQueue.splice(i, 1);
     } });
     document.getElementById('sayScores').addEventListener('click', async () => {
       const scores = activeScores();
@@ -908,6 +937,15 @@
         if (autoFollows.checked) enqueueReaction(event);
         return;
       }
+      if (event.type === 'join') {
+        lastActivity = Date.now();
+        document.getElementById('joinStatus').textContent = `${event.viewer} masuk ke LIVE.`;
+        if (autoJoins.checked && cleanName(event.viewer) !== 'kak' &&
+            !reactionQueue.some(item => item.type === 'join' && item.viewer === event.viewer) &&
+            reactionQueue.filter(item => item.type === 'join').length < 2)
+          enqueueReaction(event);
+        return;
+      }
       if (event.type === 'gift') {
         lastActivity = Date.now();
         const unitCoins = Number.isSafeInteger(event.unitCoins) && event.unitCoins > 0
@@ -966,7 +1004,7 @@
       const teamCommand = /^(indonesia|malaysia|1|2)$/i.test(event.comment.trim());
       const now = Date.now();
       if (document.getElementById('auto').checked && !teamCommand) {
-        if (reactionQueue.length || button.disabled || speaking || now - lastAuto < 15000) pendingAutoChat = { viewer:event.viewer, comment:event.comment, at:now };
+        if (reactionQueue.some(item => item.type !== 'join') || button.disabled || speaking || now - lastAuto < 15000) pendingAutoChat = { viewer:event.viewer, comment:event.comment, at:now };
         else { pendingAutoChat = null; lastAuto = now; reply.click(); }
       }
     };
@@ -1000,14 +1038,16 @@
       localStorage.setItem('vtuber-idleInterval', idleInterval.value);
     });
     const idlePrompts = [
-      'Buka obrolan santai dengan satu pertanyaan mudah tentang hari ini. Jangan menganggap ada penonton yang baru masuk.',
-      'Bahas suasana pertandingan dalam game ini dengan kalimat spontan, lalu ajak penonton menebak kelanjutannya tanpa mengarang skor.',
-      'Tanyakan penonton sedang santai sambil nonton atau ikut memilih tim. Jangan meminta like atau gift.',
-      'Sampaikan pengamatan umum bahwa pertandingan bisa berubah kapan saja, lalu undang pendapat penonton tanpa menyebut kejadian spesifik.',
-      'Ajak ngobrol dengan pertanyaan ringan yang tidak tentang game, misalnya makanan atau suasana malam. Jangan berasumsi waktu sekarang.',
-      'Bercanda sedikit soal betapa seriusnya kedua tim berebut kemenangan, lalu beri ruang untuk penonton menjawab.',
-      'Tanyakan penonton lebih suka mendukung tim sejak awal atau menunggu hasil mendekati akhir.',
-      'Buka topik baru yang ringan dan berbeda dari tiga ucapan terakhir. Akhiri dengan pertanyaan yang mudah dijawab.'
+      'Chat lagi sepi. Ajak yang menonton pilih Indonesia atau Malaysia lewat komentar; jangan mengaku ada penonton baru.',
+      'Bercanda soal persaingan mobil Indonesia dan Malaysia tanpa menebak skor atau gerakan terkini. Ajak penonton berkomentar.',
+      'Ajak tap tap layar dengan santai untuk meramaikan LIVE, tanpa mengklaim jumlah like atau efek yang tidak pasti.',
+      'Tanyakan tim mana yang menurut penonton bakal lebih dulu menang; jangan mengarang perubahan papan skor.',
+      'Komentari suasana chat yang masih adem, lalu tanyakan siapa yang diam-diam dukung tim Indonesia atau Malaysia.',
+      'Sebut gift sebagai pilihan untuk yang ingin meramaikan permainan, tanpa memaksa atau menjanjikan efek tertentu.',
+      'Ajak penonton tebak apakah tim yang tertinggal bisa membalik keadaan, tanpa mengaku tahu posisi sekarang.',
+      'Tanya penonton mau jadi komentator atau langsung ikut pilih tim di chat. Buat terasa spontan.',
+      'Bercanda tentang deg-degan melihat dua mobil saling dorong; jangan menyatakan kejadian baru.',
+      'Undang penonton mengajak teman ikut dukung tim, tanpa mengklaim ada orang yang baru masuk.'
     ];
     setInterval(() => {
       if ((!liveConnected && !previewMode.checked) || !idleChat.checked || reactionQueue.length || pendingAutoChat || pendingScoreReaction || button.disabled || speaking) return;

@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const { replyMood } = require('../reply-mood');
 const { normalizeGift, normalizeLike } = require('../gift-event');
+const { normalizeJoin } = require('../live-member');
 
 const base = 'http://127.0.0.1:8787';
 const requests = [];
@@ -19,10 +20,14 @@ const mock = http.createServer(async (req, res) => {
   requests.push(data);
   const question = data.messages[1].content;
   const latest = question.match(/Penonton bernama [^\n]+ menulis: ([^\n]+)/)?.[1] || question;
-  const attempt = (attempts.get(latest) || 0) + 1;
-  attempts.set(latest, attempt);
+  const attemptKey = latest.includes('Tema usulan: Uji suasana sepi') ? 'idle-sepi' : latest;
+  const attempt = (attempts.get(attemptKey) || 0) + 1;
+  attempts.set(attemptKey, attempt);
   const content = latest.includes('huruf lain')
     ? ++retryCount === 1 ? '你好' : 'Ih, itu bukan bahasa Indonesia. Coba lagi ya.'
+    : latest.includes('Tema usulan: Uji suasana sepi') ? attempt === 1
+      ? 'Makasih gift barusan, Rani! Ayo tim Indonesia semangat!'
+      : 'Chat lagi adem nih, kalian lagi dukung tim Indonesia atau Malaysia?'
     : latest.includes('capek banget') ? attempt === 1
       ? 'Rani, udah capek ya? Aku ngerti, tadi game juga seru-seru gitu kan. Aih, rasanya aku juga pengin nangis sama kamu.'
       : 'Duh, berat ya. Istirahat sebentar nggak apa-apa, aku temenin ngobrol.'
@@ -147,6 +152,14 @@ async function main() {
     const game = await post('/api/reply', { ...input, comment:'ini game apa?' });
     assert.match(game.answer, /Country Push/);
     assert.match(game.answer, /ketik Indonesia atau Malaysia/i);
+    const stoppedCar = await post('/api/reply', { ...input, viewer:'Abdurohman', comment:'kok mobilnya nga gerak' });
+    assert.match(stoppedCar.answer, /Indonesia atau Malaysia/i);
+    assert.doesNotMatch(stoppedCar.answer, /dijepit|pasti bisa bergerak/i);
+    assert.equal(stoppedCar.source, 'direct');
+    assert.equal(attempts.has('kok mobilnya nga gerak'), false, 'Known game question should not be sent to the model');
+    const idle = await post('/api/reply', { ...input, viewer:'penonton', comment:'Uji suasana sepi', idle:true });
+    assert.doesNotMatch(idle.answer, /makasih gift|barusan/i);
+    assert.equal(idle.attempts, 2);
     const score = await post('/api/reply', { ...input, comment:'sekarang Indonesia menang berapa kali?' });
     assert.match(score.answer, /belum kebaca/i);
     const knownScore = await post('/api/reply', { ...input, comment:'sekarang Indonesia menang berapa kali?',
@@ -170,6 +183,9 @@ async function main() {
     assert.equal(normalizeGift({ giftDetails:{ giftType:1, giftName:'Rose', diamondCount:20 },
       repeatCount:2, repeatEnd:true, user:{ uniqueId:'Rani' } }).totalCoins, 40);
     assert.equal(normalizeLike({ count:50, user:{ uniqueId:'Rani' } }).count, 50);
+    assert.deepEqual(normalizeJoin({ user:{ id:'123', displayId:'rani123', nickname:'Rani' } }), { id:'123', viewer:'Rani' });
+    assert.deepEqual(normalizeJoin({ uniqueId:'rani123', nickname:'Rani' }), { id:'rani123', viewer:'Rani' });
+    assert.equal(normalizeJoin({ user:{} }), null);
     checkOverlayMouth();
     const eventStream = await fetch(base + '/api/events');
     assert.equal(eventStream.status, 200);
