@@ -170,7 +170,20 @@ function asksHostAge(comment) {
 }
 
 function asksGameIntro(comment) {
-  return /\b(?:game apa|cara ikut(?:nya|an)?|cara main(?:nya)?|mainnya gimana|gimana (?:cara )?(?:ikut|ikutan|main))\b/i.test(comment);
+  return /\b(?:game apa|cara ikut(?:nya|an)?|cara main(?:nya)?|mainnya gimana|gimana (?:cara )?(?:ikut|ikutan|main))\b/i.test(comment) ||
+    /\b(?:baru (?:join|masuk|datang|mampir)|baru di sini)\b.{0,45}\b(?:ngapain|apa|main|game)\b/i.test(comment);
+}
+
+function asksTeamEffect(comment) {
+  return /\b(?:ketik|pilih|milih|komen|komentar)\b.{0,35}\b(?:indonesia|malaysia)\b.{0,45}\b(?:apa|gimana|terjadi|efek|jadi)\b|\b(?:apa|gimana)\b.{0,35}\b(?:ketik|pilih|milih|komen|komentar)\b.{0,35}\b(?:indonesia|malaysia)\b/i.test(comment);
+}
+
+function asksWhyTeamLoses(comment) {
+  return /\b(?:kenapa|mengapa|kok)\b.{0,40}\b(?:indonesia|malaysia|tim)\b.{0,25}\b(?:kalah|tertinggal)\b|\b(?:indonesia|malaysia|tim)\b.{0,25}\b(?:kalah|tertinggal)\b.{0,25}\b(?:kenapa|mengapa|kok)\b/i.test(comment);
+}
+
+function viewerLeaving(comment) {
+  return /\b(?:aku|saya|gua|gue)\b.{0,45}\b(?:mau|pengen|ingin|akan|dulu|sekarang)\b.{0,18}\b(?:tidur|istirahat|pergi|pamit)\b|\b(?:pamit|tidur|istirahat)\b.{0,20}\b(?:dulu|ya|nih)\b/i.test(comment);
 }
 
 function asksCurrentScore(comment) {
@@ -232,6 +245,7 @@ function addressesComment(answer, comment, gameRelated, idle, viewer, hostName, 
   if (!idle && (answer.length > 200 || (answer.match(/[.!?]+(?:\s|$)/g) || []).length > 2)) return false;
   if (!idle && /\blagi nih\b|\bkamu sih\s*\?/i.test(answer)) return false;
   if (!idle && /\budah santainya\b/i.test(answer)) return false;
+  if (!idle && /\b(?:nggak|ga|gak|tidak) usah (?:mikir|dipikir|dipikirin)|\budah biasa aja\b/i.test(answer)) return false;
   if (!idle && gameRelated && /\b(?:point|poin)\b/i.test(answer) && !/\b(?:point|poin)\b/i.test(game)) return false;
   if (!idle && /\baku juga\b.{0,35}\b(?:santai|nonton)\b/i.test(comment) &&
       /\bkamu (?:juga )?lagi (?:ngapain|santai)\b/i.test(answer)) return false;
@@ -304,8 +318,27 @@ async function reply(req, res) {
       return directReply(answer);
     }
     if (!idle && asksHostAge(comment) && hostAge) return directReply(`Aku ${hostAge} tahun. Kenapa, kamu kira aku umur berapa?`);
+    if (!idle && viewerLeaving(comment)) return directReply(`Istirahat ya, ${safeViewerName(viewer)}. Makasih udah mampir, semoga besok lebih enakan.`, 'soft');
+    if (!idle && /\b(?:jam berapa|sekarang jam|pukul berapa)\b/i.test(comment)) {
+      const time = new Intl.DateTimeFormat('id-ID', { timeZone:'Asia/Jakarta', hour:'2-digit', minute:'2-digit', hour12:false }).format(new Date());
+      return directReply(`Sekarang sekitar pukul ${time} WIB.`);
+    }
+    if (!idle && /\b(?:bisa|dapat|mampu)\b.{0,25}\b(?:lihat|melihat|baca|membaca)\b.{0,25}\b(?:layar|game|permainan)\b/i.test(comment))
+      return directReply(seenScores || scene ? 'Aku cuma bisa baca sebagian indikator game yang tersambung, bukan melihat seluruh layar seperti manusia.' : 'Saat ini belum ada data layar game yang kebaca di panelku.');
+    if (!idle && /\b(?:warna (?:kesukaan|favorit|fav)(?:mu|nya)?|suka warna apa)\b/i.test(comment))
+      return directReply('Aku suka ungu, cocok sama hoodie-ku.');
     if (!idle && /\bcountry push\b/i.test(game) && asksWhyCarStopped(comment))
       return directReply('Kalau mobilnya diam, coba ketik Indonesia atau Malaysia buat pilih tim. Kalau masih belum bergerak, koneksi game ke LIVE perlu dicek.');
+    if (!idle && /\bcountry push\b/i.test(game) && asksTeamEffect(comment)) {
+      const team = /\bmalaysia\b/i.test(comment) ? 'Malaysia' : 'Indonesia';
+      return directReply(`Kalau kamu ketik ${team}, kamu memilih tim ${team}. Dorongan mobil mengikuti interaksi di LIVE sesuai aturan game.`);
+    }
+    if (!idle && /\bcountry push\b/i.test(game) && asksWhyTeamLoses(comment))
+      return directReply('Aku belum tahu penyebab pastinya. Yang jelas, dorongan mobil dipengaruhi interaksi di LIVE sesuai aturan game; kita lihat ronde berikutnya ya.');
+    if (!idle && /\bcountry push\b/i.test(game) && /\b(?:aku|saya|gue|gua)\b.{0,20}\b(?:tim|pilih|dukung)\b.{0,15}\b(?:indonesia|malaysia)\b/i.test(comment)) {
+      const team = /\bmalaysia\b/i.test(comment) ? 'Malaysia' : 'Indonesia';
+      return directReply(`Wih, kamu dukung ${team} ya. Santai aja, mau tim mana pun kita seru-seruan bareng!`, 'excited');
+    }
     if (!idle && /\bcountry push\b/i.test(game) && asksGameIntro(comment)) {
       const lines = [
         'Ini Country Push. Ketik Indonesia atau Malaysia di chat buat pilih tim; like dan gift bisa bantu bus sesuai aturan game.',
@@ -360,7 +393,7 @@ async function reply(req, res) {
       hostBio ? `Identitas dan cerita karakter yang boleh dipakai secara konsisten jika relevan: ${hostBio}` : 'Latar pribadi karakter belum ditentukan; jangan mengarang sekolah, pekerjaan, keluarga, lokasi, atau pengalaman pribadi.',
       hostSpeech ? `Kebiasaan cara bicara karakter: ${hostSpeech}` : '',
       hostReactions ? `Kebiasaan bereaksi terhadap penonton: ${hostReactions}` : '',
-      'Baca komentar terakhir dan jawab inti pertanyaan dengan tepat sebelum bercanda atau balik bertanya. Jangan menafsirkan pertanyaan teknis sebagai candaan atau mengarang penyebab/kejadian. Jika tidak tahu, akui singkat tanpa menebak. Jika topiknya di luar game, tetap bahas topik itu tanpa menyebut game, tim, like, atau gift. Kalau penonton menyambung obrolan, akui komentarnya lalu maju ke topik kecil berikutnya, jangan ulang pertanyaan yang baru dijawab.',
+      'Baca komentar terakhir dan jawab inti pertanyaan dengan tepat sebelum bercanda atau balik bertanya. Jangan menafsirkan pertanyaan teknis sebagai candaan atau mengarang penyebab/kejadian. Jika tidak tahu, akui singkat tanpa menebak. Pertanyaan pengetahuan umum dijawab faktanya dengan sederhana dan hormat, jangan meremehkan pertanyaan atau mengarang cuaca, lokasi, dan kejadian sekitar. Jika topiknya di luar game, tetap bahas topik itu tanpa menyebut game, tim, like, atau gift. Kalau penonton menyambung obrolan, akui komentarnya lalu maju ke topik kecil berikutnya, jangan ulang pertanyaan yang baru dijawab.',
       'Maksimal dua kalimat pendek. Pakai aku dan kamu; jawab inti pertanyaan dulu dengan bahasa obrolan streamer Indonesia yang wajar. Jangan memaksakan slang seperti "buset", "wkwk", atau "serius?" pada setiap jawaban. Jangan menyebut nama penonton di setiap respons. Boleh balik bertanya jika alami.',
       'Mood berubah mengikuti komentar dan kejadian nyata: kadang antusias, jahil, kaget, lembut, atau sebal bercanda. Kalau penonton mengusili atau mengejek, boleh menegur atau pura-pura kesal dengan jawaban yang tetap nyambung; jangan tiba-tiba marah atau menghina orang. Jika komentar sedih atau serius, tanggapi dengan empati tanpa bercanda.',
       'Sebut diri sendiri aku, jangan Fanny dari sudut pandang orang ketiga. Jangan menyindir umur, rupa, atau keadaan pribadi penonton. Saat penonton curhat, dengarkan dan beri ruang untuk bercerita; jangan alihkan ke topik lain, memaksa mood membaik, mengaku ikut menangis, atau memberi nasihat panjang.',

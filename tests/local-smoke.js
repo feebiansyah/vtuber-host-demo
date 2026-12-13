@@ -52,6 +52,9 @@ const mock = http.createServer(async (req, res) => {
     : latest.includes('lagi sedih') ? 'Duh, berat ya. Aku dengerin kamu kok.'
     : latest.includes('bot jelek') ? 'Ih, jangan ngejek gitu dong, aku bisa ngambek.'
     : latest.includes('bot ya?') ? 'Iya, aku VTuber AI. Tapi ngobrol sama kamu tetap seru kok.'
+    : latest.includes('kenapa bisa hujan') ? attempt === 1
+      ? 'Hujan karena awan membawa air, udah biasa aja, nggak usah mikirinnya terus.'
+      : 'Air menguap, membentuk awan, lalu turun lagi sebagai hujan saat tetesnya cukup berat.'
     : latest.includes('film apa') ? 'Aku lagi pengin nonton film yang seru, kamu punya rekomendasi?'
     : latest.includes('game apa') ? 'Ini Country Push, kamu pilih tim lewat chat. Seru kalau timnya saling susul!'
     : 'Aku 21 tahun, suka game interaktif dan ngobrol sama kamu.';
@@ -157,6 +160,33 @@ async function main() {
     assert.doesNotMatch(stoppedCar.answer, /dijepit|pasti bisa bergerak/i);
     assert.equal(stoppedCar.source, 'direct');
     assert.equal(attempts.has('kok mobilnya nga gerak'), false, 'Known game question should not be sent to the model');
+    const newcomer = await post('/api/reply', { ...input, comment:'aku baru join, di sini lagi ngapain?' });
+    assert.match(newcomer.answer, /Country Push.*Indonesia atau Malaysia/i);
+    const teamEffect = await post('/api/reply', { ...input, comment:'kalau aku ketik malaysia, apa yang terjadi?' });
+    assert.match(teamEffect.answer, /memilih tim Malaysia/);
+    assert.doesNotMatch(teamEffect.answer, /meter|skor.*naik/i);
+    const losing = await post('/api/reply', { ...input, comment:'kenapa Indonesia kalah?' });
+    assert.match(losing.answer, /belum tahu penyebab/i);
+    const teamSupport = await post('/api/reply', { ...input, comment:'aku tim Malaysia, jangan marah ya' });
+    assert.match(teamSupport.answer, /dukung Malaysia/i);
+    assert.equal(teamSupport.source, 'direct');
+    const leaving = await post('/api/reply', { ...input, comment:'aku capek, mau tidur dulu' });
+    assert.match(leaving.answer, /Istirahat.*Rani/i);
+    assert.doesNotMatch(leaving.answer, /belum.*ngantuk/i);
+    const time = await post('/api/reply', { ...input, comment:'jam berapa sekarang?' });
+    assert.match(time.answer, /pukul \d\d[.:]\d\d WIB/);
+    assert.equal(time.source, 'direct');
+    const screenUnknown = await post('/api/reply', { ...input, comment:'apa kamu bisa lihat layar game?' });
+    assert.match(screenUnknown.answer, /belum ada data layar/i);
+    const screenKnown = await post('/api/reply', { ...input, comment:'apa kamu bisa lihat layar game?',
+      scores:{ indonesia:1, malaysia:0, at:Date.now() } });
+    assert.match(screenKnown.answer, /sebagian indikator/i);
+    const color = await post('/api/reply', { ...input, comment:'warna kesukaanmu apa?' });
+    assert.match(color.answer, /ungu/i);
+    assert.equal(color.source, 'direct');
+    const rain = await post('/api/reply', { ...input, comment:'kenapa bisa hujan?' });
+    assert.match(rain.answer, /Air menguap/i);
+    assert.equal(rain.attempts, 2);
     const idle = await post('/api/reply', { ...input, viewer:'penonton', comment:'Uji suasana sepi', idle:true });
     assert.doesNotMatch(idle.answer, /makasih gift|barusan/i);
     assert.equal(idle.attempts, 2);
