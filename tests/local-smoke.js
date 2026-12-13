@@ -30,11 +30,14 @@ const mock = http.createServer(async (req, res) => {
       ? 'Fanny sering kali gampang terbawa suasana ya, Rani. Kita coba balikin skornya nanti! Wkwk'
       : 'Ih, jangan ngeledek dulu, aku masih bisa comeback kok.'
     : latest.includes('lagi ngapain') ? attempt === 1
-      ? 'Hai Rani, lagi luang aja nih. Udah ngapain? Pokoknya masih nantikan khabar dari kamu!'
+      ? 'Hai Rani, lagi nih santai sambil ngobrol sama kalian di live. Kamu sih?'
       : 'Lagi nemenin kamu di sini. Eh, hari kamu gimana?'
     : latest.includes('santai sambil nonton') ? attempt === 1
       ? 'Oh senang banget, Rani! Aku baru nyedot mie instan, enak gitu loh. Serius? Kamu juga lagi santai aja ya?'
-      : 'Asik, temenin aku di sini ya. Kamu lagi santai sambil ngapain?'
+      : 'Lagi nih Rani, sama kamu di sini. Kamu lagi ngapain?'
+    : latest.includes('suka musik') ? attempt === 1
+      ? 'Aku suka banget sama musik yang nggak bikin ngegas aja, tapi udah bikin mood aku semangat di game. Kamu suka jenis musik apa, Rani?'
+      : 'Aku suka musik pop yang bikin semangat. Kamu lagi sering dengerin apa?'
     : latest.includes('lagi sedih') ? 'Duh, berat ya. Aku dengerin kamu kok.'
     : latest.includes('bot jelek') ? 'Ih, jangan ngejek gitu dong, aku bisa ngambek.'
     : latest.includes('bot ya?') ? 'Iya, aku VTuber AI. Tapi ngobrol sama kamu tetap seru kok.'
@@ -126,6 +129,10 @@ async function main() {
     assert.match(viewerName.answer, /Rani/);
     const offTopic = await post('/api/reply', { ...input, comment:'film apa yang seru?' });
     assert.doesNotMatch(offTopic.answer, /country push|tim indonesia|tim malaysia/i);
+    const music = await post('/api/reply', { ...input, comment:'kamu suka musik yang kayak gimana?' });
+    assert.doesNotMatch(music.answer, /\bgame\b/i);
+    assert.match(music.answer, /musik|pop/i);
+    assert.equal(music.attempts, 2);
     const game = await post('/api/reply', { ...input, comment:'ini game apa?' });
     assert.match(game.answer, /Country Push/);
     assert.match(game.answer, /ketik Indonesia atau Malaysia/i);
@@ -135,9 +142,10 @@ async function main() {
       scores:{ indonesia:2, malaysia:1, at:Date.now() } });
     assert.match(knownScore.answer, /Indonesia 2, Malaysia 1/);
     const casual = await post('/api/reply', { ...input, comment:'lagi ngapain?' });
-    assert.doesNotMatch(casual.answer, /khabar/i);
+    assert.doesNotMatch(casual.answer, /lagi nih|kamu sih\?/i);
     const followup = await post('/api/reply', { ...input, comment:'aku juga lagi santai sambil nonton kamu' });
-    assert.doesNotMatch(followup.answer, /mie instan|aku baru/i);
+    assert.doesNotMatch(followup.answer, /mie instan|aku baru|kamu lagi ngapain/i);
+    assert.equal(followup.source, 'fallback');
     assert.equal(replyMood('lagi ngapain?', 'Serius? Kamu lagi santai?'), 'normal');
     const nonLatin = await post('/api/reply', { ...input, comment:'coba jawab pakai huruf lain' });
     assert.ok(!/[\u3400-\u9fff]/.test(nonLatin.answer));

@@ -179,12 +179,15 @@ function asksAiIdentity(comment) {
 
 function relevantAnswer(answer, gameRelated, idle) {
   return validSpokenIndonesian(answer) &&
-    (idle || gameRelated || !/\b(country push|indonesia|malaysia|tim|bus|gift|like|skor|pertandingan)\b/i.test(answer));
+    (idle || gameRelated || !/\b(country push|game|indonesia|malaysia|tim|bus|gift|like|skor|pertandingan)\b/i.test(answer));
 }
 
 function addressesComment(answer, comment, gameRelated, idle, viewer, hostName) {
   if (!relevantAnswer(answer, gameRelated, idle)) return false;
   if (!idle && (answer.length > 200 || (answer.match(/[.!?]+(?:\s|$)/g) || []).length > 2)) return false;
+  if (!idle && /\blagi nih\b|\bkamu sih\s*\?/i.test(answer)) return false;
+  if (!idle && /\baku juga\b.{0,35}\b(?:santai|nonton)\b/i.test(comment) &&
+      /\bkamu (?:juga )?lagi (?:ngapain|santai)\b/i.test(answer)) return false;
   if (!idle && hostName && answer.toLowerCase().includes(hostName.toLowerCase()) &&
       !/\baku\b/i.test(answer)) return false;
   if (!gameRelated && seriousComment.test(comment) &&
@@ -197,7 +200,8 @@ function addressesComment(answer, comment, gameRelated, idle, viewer, hostName) 
   if (asksAiIdentity(comment) && !/\b(bot|robot|ai|virtual|manusia)\b/i.test(answer)) return false;
   const checks = [
     [/\b(ngantuk|tidur)\b/i, /\b(ngantuk|tidur|melek|segar|belum|masih)\b/i],
-    [/\b(makan|lapar|kenyang)\b/i, /\b(makan|lapar|kenyang|belum|udah|sudah)\b/i]
+    [/\b(makan|lapar|kenyang)\b/i, /\b(makan|lapar|kenyang|belum|udah|sudah)\b/i],
+    [/\b(musik|lagu)\b/i, /\b(musik|lagu|pop|edm|genre)\b/i]
   ];
   return checks.every(([question, expected]) => !question.test(comment) || expected.test(answer));
 }
@@ -243,7 +247,7 @@ async function reply(req, res) {
       viewerHistory.delete(historyKey);
       viewerHistory.set(historyKey, [...earlier.slice(-2), { comment, answer, gameRelated, at:Date.now() }]);
       if (viewerHistory.size > 50) viewerHistory.delete(viewerHistory.keys().next().value);
-      send(res, 200, { answer, mood, seconds:0 });
+      send(res, 200, { answer, mood, seconds:0, source:'direct', attempts:0 });
     };
     if (!idle && asksHostName(comment)) {
       const answer = hostName
@@ -280,7 +284,7 @@ async function reply(req, res) {
       hostBio ? `Identitas dan cerita karakter yang boleh dipakai secara konsisten jika relevan: ${hostBio}` : 'Latar pribadi karakter belum ditentukan; jangan mengarang sekolah, pekerjaan, keluarga, lokasi, atau pengalaman pribadi.',
       hostSpeech ? `Kebiasaan cara bicara karakter: ${hostSpeech}` : '',
       hostReactions ? `Kebiasaan bereaksi terhadap penonton: ${hostReactions}` : '',
-      'Baca komentar terakhir dan jawab pertanyaan tepat sasaran terlebih dahulu. Jika topiknya di luar game, tetap bahas topik itu. Jangan mengalihkan setiap obrolan menjadi ajakan memilih tim, like, atau gift.',
+      'Baca komentar terakhir dan jawab pertanyaan tepat sasaran terlebih dahulu. Jika topiknya di luar game, tetap bahas topik itu tanpa menyebut game, tim, like, atau gift. Kalau penonton menyambung obrolan, akui komentarnya lalu maju ke topik kecil berikutnya, jangan ulang pertanyaan yang baru dijawab.',
       'Maksimal dua kalimat pendek. Pakai aku dan kamu; jawab inti pertanyaan dulu dengan bahasa obrolan streamer Indonesia yang wajar. Jangan memaksakan slang seperti "buset", "wkwk", atau "serius?" pada setiap jawaban. Jangan menyebut nama penonton di setiap respons. Boleh balik bertanya jika alami.',
       'Mood berubah mengikuti komentar dan kejadian nyata: kadang antusias, jahil, kaget, lembut, atau sebal bercanda. Kalau penonton mengusili atau mengejek, boleh menegur atau pura-pura kesal dengan jawaban yang tetap nyambung; jangan tiba-tiba marah atau menghina orang. Jika komentar sedih atau serius, tanggapi dengan empati tanpa bercanda.',
       'Sebut diri sendiri aku, jangan Fanny dari sudut pandang orang ketiga. Jangan menyindir umur, rupa, atau keadaan pribadi penonton. Saat penonton curhat, jangan mengalihkan ke game, mengaku ikut menangis, atau memberi nasihat panjang.',
@@ -295,19 +299,22 @@ async function reply(req, res) {
       'Penonton: "kok kamu kalah terus sih" Host: "Ih, jangan ngeledek dulu, aku lagi nyari cara buat comeback nih."',
       'Penonton: "hari ini capek banget" Host: "Duh, berat ya. Istirahat sebentar nggak apa-apa, aku temenin ngobrol."',
       'Penonton: "lagi ngapain?" Host: "Lagi nemenin kamu di sini. Eh, hari kamu gimana?"',
-      'Penonton: "aku juga lagi santai sambil nonton kamu" Host: "Asik, temenin aku di sini ya. Kamu lagi santai sambil ngapain?"',
+      'Penonton: "kamu suka musik yang kayak gimana?" Host: "Aku suka musik yang bikin semangat, biasanya pop yang upbeat. Kamu lagi sering dengerin apa?"',
+      'Penonton: "aku juga lagi santai sambil nonton kamu" Host: "Asik, temenin aku di sini ya. Sambil nonton biasanya kamu ngemil apa?"',
       'Penonton: "sekarang skor berapa?" Host jika skor tidak tersedia: "Skornya belum kebaca jelas, aku nggak mau asal sebut angka."',
       examples.length ? `Contoh jawaban yang dipilih operator untuk komentar serupa (ikuti maksud dan gayanya, jangan menyalin bila pertanyaannya berbeda):\n${examples.map(e => `Penonton: ${e.question}\nHost: ${e.answer}`).join('\n')}` : '',
       'Jika menyapa tanpa komentar baru, jangan mengaku ada penonton atau hadiah baru. Obrolan proaktif perlu terasa seperti streamer: satu topik ringan, kadang pertanyaan yang mudah dijawab, bervariasi, tidak terus-menerus mengajak memilih tim atau meminta like/gift.',
       gameRelated
         ? `Hanya untuk pertanyaan tentang game, ini fakta yang diketahui: ${game}. ${seenScores} ${seenHud} ${seenCars} Jangan menebak kondisi permainan saat ini atau arti angka meter.`
-        : 'Komentar ini adalah obrolan di luar game. Jawab tanpa menyebut Country Push, tim, bus, like, atau gift kecuali penonton sendiri menanyakannya.'
+        : 'Komentar ini adalah obrolan di luar game. Jawab topik penonton tanpa menyebut game, Country Push, tim, bus, like, atau gift kecuali penonton sendiri menanyakannya.'
     ].filter(Boolean).join('\n');
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 60000);
     let data;
+    let attemptCount = 0;
     try {
       for (let attempt = 0; attempt < 2; attempt++) {
+        attemptCount++;
         const response = await fetch(OLLAMA_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -347,7 +354,9 @@ async function reply(req, res) {
         : !gameRelated && /makan|lapar|kenyang/i.test(comment) ? 'Belum nih, tadi keasyikan di sini. Kamu udah makan apa?'
         : !gameRelated && asksAiIdentity(comment) ? 'Iya, aku VTuber AI. Tapi aku tetap bisa ngobrol sama kalian di sini.'
         : !gameRelated && seriousComment.test(comment) ? 'Duh, kedengarannya berat ya. Kalau mau cerita, aku dengerin.'
-        : !gameRelated && /\b(?:santai|nonton|nemenin)\b/i.test(comment) ? 'Asik, temenin aku di sini ya. Kamu lagi santai sambil ngapain?'
+        : !gameRelated && /\b(?:musik|lagu)\b/i.test(comment) ? 'Aku suka musik yang bikin semangat, biasanya pop yang upbeat. Kamu lagi dengerin apa?'
+        : !gameRelated && /\b(?:santai|nonton|nemenin)\b/i.test(comment) ? 'Asik, temenin aku di sini ya. Sambil nonton biasanya kamu ngemil apa?'
+        : !gameRelated && /\blagi ngapain\b/i.test(comment) ? 'Lagi nemenin kamu ngobrol di sini. Hari kamu gimana?'
         : !gameRelated ? 'Aku kurang nangkep maksudmu tadi, boleh ulang sedikit?'
         : /\b(?:kalah|payah|ngejek)\b/i.test(comment) ? 'Ih, jangan ngeledek dulu, aku masih bisa comeback kok.'
         : `Hai ${safeViewerName(viewer)}, yuk ikutan seru-seruan di sini!`;
@@ -359,7 +368,8 @@ async function reply(req, res) {
       viewerHistory.set(historyKey, [...earlier.slice(-2), { comment, answer, gameRelated, at: Date.now() }]);
       if (viewerHistory.size > 50) viewerHistory.delete(viewerHistory.keys().next().value);
     }
-    send(res, 200, { answer, mood:replyMood(comment, answer, { gameEvent }), seconds: Math.round((Date.now() - startedAt) / 100) / 10 });
+    send(res, 200, { answer, mood:replyMood(comment, answer, { gameEvent }), seconds: Math.round((Date.now() - startedAt) / 100) / 10,
+      source:accepted ? 'model' : 'fallback', attempts:attemptCount });
   } catch (err) {
     const message = err.cause?.code === 'ECONNREFUSED'
       ? 'Ollama belum berjalan. Buka Ollama lalu coba lagi.'

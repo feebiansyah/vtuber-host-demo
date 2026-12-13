@@ -63,7 +63,8 @@ async function main() {
       const [label, comment] = cases[i];
       const result = await request('/api/reply', { ...persona, viewer:'Rani', comment });
       const item = { label, comment, status:result.status, answer:result.data.answer || null,
-        mood:result.data.mood || null, seconds:result.data.seconds ?? null, error:result.data.error || null };
+        mood:result.data.mood || null, seconds:result.data.seconds ?? null,
+        source:result.data.source || null, attempts:result.data.attempts ?? null, error:result.data.error || null };
       report.push(item);
       console.log(`${i+1}. ${label}: ${item.answer || item.error} [${item.mood || '-'}]`);
     }
