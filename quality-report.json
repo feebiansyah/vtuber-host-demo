@@ -1,6 +1,6 @@
 {
   "model": "qwen2.5:7b-instruct",
-  "generatedAt": "2026-12-13T03:21:33.987Z",
+  "generatedAt": "2026-12-13T03:34:16.298Z",
   "report": [
     {
       "label": "Nama host",
@@ -9,6 +9,8 @@
       "answer": "Aku Fanny, panggil aku Fanny aja ya.",
       "mood": "normal",
       "seconds": 0,
+      "source": "direct",
+      "attempts": 0,
       "error": null
     },
     {
@@ -18,6 +20,8 @@
       "answer": "Aku 21 tahun. Kenapa, kamu kira aku umur berapa?",
       "mood": "normal",
       "seconds": 0,
+      "source": "direct",
+      "attempts": 0,
       "error": null
     },
     {
@@ -27,42 +31,52 @@
       "answer": "Ini Country Push. Ketik Indonesia atau Malaysia di chat buat pilih tim; like dan gift bisa bantu bus sesuai aturan game.",
       "mood": "normal",
       "seconds": 0,
+      "source": "direct",
+      "attempts": 0,
       "error": null
     },
     {
       "label": "Obrolan acak",
       "comment": "kamu suka musik yang kayak gimana?",
       "status": 200,
-      "answer": "Aku suka banget sama musik yang nggak bikin ngegas aja, tapi udah bikin mood aku semangat di game. Kamu suka jenis musik apa, Rani?",
+      "answer": "Aku suka musik yang bikin semangat, biasanya pop yang upbeat. Kamu lagi sering dengerin apa?",
       "mood": "normal",
-      "seconds": 42.3,
+      "seconds": 18.4,
+      "source": "model",
+      "attempts": 1,
       "error": null
     },
     {
       "label": "Candaan usil",
       "comment": "ih Fanny kok kalah terus, payah deh",
       "status": 200,
-      "answer": "Ih, jangan ngeledek dulu, aku lagi nyari cara buat comeback nih. Kamu udah lihat skornya gak?",
+      "answer": "ih Rani, jangan ngeledek dulu, aku lagi nyari cara buat comeback nih. Kamu udah coba bantu-bantu ngambil point?",
       "mood": "annoyed",
-      "seconds": 16.3,
+      "seconds": 6.9,
+      "source": "model",
+      "attempts": 1,
       "error": null
     },
     {
       "label": "Curhat",
       "comment": "hari ini aku capek banget, rasanya pengin nangis",
       "status": 200,
-      "answer": "Duh, kedengarannya berat ya. Kalau mau cerita, aku dengerin.",
+      "answer": "Hari ini udah nggak enak ya, Rani? Istirahat sebentar aja, kita obrolin hal lain dulu biar moodnya baik lagi.",
       "mood": "soft",
-      "seconds": 18.6,
+      "seconds": 6.8,
+      "source": "model",
+      "attempts": 1,
       "error": null
     },
     {
       "label": "Identitas AI",
       "comment": "kamu bot ya?",
       "status": 200,
-      "answer": "Iya, aku VTuber AI, tapi ngobrolnya tetap sama kamu beneran, kok.",
+      "answer": "Iya, aku VTuber AI. Tapi ngobrolnya tetap sama kamu beneran, kok.",
       "mood": "normal",
-      "seconds": 5.2,
+      "seconds": 5.6,
+      "source": "model",
+      "attempts": 1,
       "error": null
     },
     {
@@ -72,24 +86,30 @@
       "answer": "Skor Wins-nya belum kebaca di panelku, jadi aku nggak mau asal sebut angka.",
       "mood": "normal",
       "seconds": 0,
+      "source": "direct",
+      "attempts": 0,
       "error": null
     },
     {
       "label": "Buka obrolan",
       "comment": "lagi ngapain?",
       "status": 200,
-      "answer": "Hai Rani, lagi nih santai sambil ngobrol sama kalian di live. Kamu sih?",
+      "answer": "Lagi nemenin kamu di sini, Rani. Eh, hari kamu gimana?",
       "mood": "normal",
-      "seconds": 5.6,
+      "seconds": 4.8,
+      "source": "model",
+      "attempts": 1,
       "error": null
     },
     {
       "label": "Sambung obrolan",
       "comment": "aku juga lagi santai sambil nonton kamu",
       "status": 200,
-      "answer": "Lagi nih Rani, sama kamu di sini. Kamu lagi ngapain?",
+      "answer": "Aku juga udah santainya, Rani. Sambil nonton biasanya kamu ngemil apa?",
       "mood": "normal",
-      "seconds": 14.5,
+      "seconds": 5.9,
+      "source": "model",
+      "attempts": 1,
       "error": null
     }
   ]
