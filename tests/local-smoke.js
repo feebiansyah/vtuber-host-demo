@@ -27,8 +27,14 @@ const mock = http.createServer(async (req, res) => {
       ? 'Rani, udah capek ya? Aku ngerti, tadi game juga seru-seru gitu kan. Aih, rasanya aku juga pengin nangis sama kamu.'
       : 'Duh, berat ya. Istirahat sebentar nggak apa-apa, aku temenin ngobrol.'
     : latest.includes('Fanny kok kalah') ? attempt === 1
-      ? 'Fanny sering kali gampang terbawa suasana ya, Rani. Kita coba balikin skornya nanti! Wkwk'
+      ? 'Ih Rani, jangan ngeledek dulu, aku lagi nyari cara buat comeback nih. Kamu udah coba bantu-bantu ngambil point?'
       : 'Ih, jangan ngeledek dulu, aku masih bisa comeback kok.'
+    : latest.includes('hari ini sedih banget') ? attempt === 1
+      ? 'Hari ini udah nggak enak ya, Rani? Istirahat sebentar aja, kita obrolin hal lain dulu biar moodnya baik lagi.'
+      : 'Duh, kedengarannya berat ya. Kalau mau cerita, aku dengerin.'
+    : latest.includes('aku juga udah santai') ? attempt === 1
+      ? 'Aku juga udah santainya, Rani. Sambil nonton biasanya kamu ngemil apa?'
+      : 'Asik, temenin aku di sini ya. Sambil nonton biasanya kamu ngemil apa?'
     : latest.includes('lagi ngapain') ? attempt === 1
       ? 'Hai Rani, lagi nih santai sambil ngobrol sama kalian di live. Kamu sih?'
       : 'Lagi nemenin kamu di sini. Eh, hari kamu gimana?'
@@ -118,11 +124,16 @@ async function main() {
     assert.equal(curhat.mood, 'soft');
     assert.doesNotMatch(curhat.answer, /game|aku juga pengin nangis/i);
     assert.equal(attempts.get('hari ini aku capek banget, rasanya pengin nangis'), 2);
+    const sadRedirect = await post('/api/reply', { ...input, comment:'hari ini sedih banget' });
+    assert.equal(sadRedirect.mood, 'soft');
+    assert.doesNotMatch(sadRedirect.answer, /obrolin hal lain|moodnya baik/i);
+    assert.equal(sadRedirect.attempts, 2);
     const tease = await post('/api/reply', { ...input, comment:'kamu bot jelek' });
     assert.equal(tease.mood, 'annoyed');
     const gameTease = await post('/api/reply', { ...input, comment:'ih Fanny kok kalah terus, payah deh' });
     assert.match(gameTease.answer, /aku/);
     assert.equal(attempts.get('ih Fanny kok kalah terus, payah deh'), 2);
+    assert.doesNotMatch(gameTease.answer, /\bpoint\b/i);
     const identity = await post('/api/reply', { ...input, comment:'kamu bot ya?' });
     assert.match(identity.answer, /AI/);
     const viewerName = await post('/api/reply', { ...input, comment:'sebut nama aku' });
@@ -146,6 +157,9 @@ async function main() {
     const followup = await post('/api/reply', { ...input, comment:'aku juga lagi santai sambil nonton kamu' });
     assert.doesNotMatch(followup.answer, /mie instan|aku baru|kamu lagi ngapain/i);
     assert.equal(followup.source, 'fallback');
+    const awkwardFollowup = await post('/api/reply', { ...input, comment:'aku juga udah santai di sini' });
+    assert.doesNotMatch(awkwardFollowup.answer, /udah santainya/i);
+    assert.equal(awkwardFollowup.attempts, 2);
     assert.equal(replyMood('lagi ngapain?', 'Serius? Kamu lagi santai?'), 'normal');
     const nonLatin = await post('/api/reply', { ...input, comment:'coba jawab pakai huruf lain' });
     assert.ok(!/[\u3400-\u9fff]/.test(nonLatin.answer));
