@@ -21,6 +21,9 @@ const viewerHistory = new Map();
 const recentAnswers = [];
 const recentLiveChat = [];
 let lastUsedLiveChatAt = 0;
+let latestGift = null;
+let latestFollow = null;
+let latestJoin = null;
 let idleFallbackTurn = 0;
 let gameIntroTurn = 0;
 const idleFallbacks = [
@@ -121,6 +124,9 @@ function clearConversationMemory() {
   lastUsedLiveChatAt = 0;
   idleFallbackTurn = 0;
   gameIntroTurn = 0;
+  latestGift = null;
+  latestFollow = null;
+  latestJoin = null;
 }
 
 function matchedExamples(examples, comment) {
@@ -169,6 +175,38 @@ function asksGameIntro(comment) {
 
 function asksCurrentScore(comment) {
   return /\b(?:berapa|sekarang|udah|sudah|siapa)\b.{0,35}\b(?:skor|score|wins|menang)\b|\b(?:skor|score|wins|menang)\b.{0,35}\b(?:berapa|sekarang|udah|sudah)\b/i.test(comment);
+}
+
+function asksCurrentLeader(comment) {
+  return /\b(?:siapa|tim mana|mana)\b.{0,40}\b(?:unggul|memimpin|di depan|menang)\b|\b(?:unggul|memimpin)\b.{0,35}\b(?:sekarang|siapa|mana)\b/i.test(comment);
+}
+
+function asksDistanceToFinish(comment) {
+  return /\b(?:berapa|sisa|jarak|meter)\b/i.test(comment) &&
+    /\b(?:finish|finis|garis akhir|tujuan)\b/i.test(comment);
+}
+
+function asksRecentGiftSender(comment) {
+  if (!/\b(?:gift|hadiah)\b/i.test(comment)) return false;
+  return /\bsiapa\b.{0,50}\b(?:gift|hadiah)\b|\b(?:gift|hadiah)\b.{0,40}\bsiapa\b/i.test(comment) ||
+    /\b(?:gift|hadiah)\b.{0,35}\bapa\b|\bapa\b.{0,35}\b(?:gift|hadiah)\b/i.test(comment) &&
+    /\b(?:baru|barusan|tadi|terakhir|masuk)\b/i.test(comment);
+}
+
+function asksRecentFollow(comment) {
+  return /\bsiapa\b.{0,50}\b(?:baru|barusan|tadi)\b.{0,20}\bfollow\b|\bfollow\b.{0,30}\bsiapa\b.{0,20}\b(?:baru|barusan|tadi)\b/i.test(comment);
+}
+
+function asksRecentJoin(comment) {
+  return /\bsiapa\b.{0,40}\b(?:masuk|join)\b|\b(?:masuk|join)\b.{0,40}\bsiapa\b/i.test(comment);
+}
+
+function asksViewerCount(comment) {
+  return /\b(?:berapa|jumlah)\b.{0,40}\b(?:penonton|viewer|orang yang nonton)\b/i.test(comment);
+}
+
+function recentEvent(event) {
+  return event && Date.now() - event.at >= 0 && Date.now() - event.at < 120000 ? event : null;
 }
 
 const seriousComment = /\b(?:sedih|nangis|menangis|capek|cemas|panik|takut|sakit|meninggal|duka|kehilangan|kesepian)\b/i;
@@ -275,12 +313,38 @@ async function reply(req, res) {
       ];
       return directReply(lines[gameIntroTurn++ % lines.length]);
     }
+    if (!idle && asksCurrentLeader(comment)) {
+      const answer = hudLeader === 'indonesia' || hudLeader === 'malaysia'
+        ? `Di indikator dorongan, ${hudLeader === 'indonesia' ? 'Indonesia' : 'Malaysia'} lagi unggul. Tapi itu belum berarti menang ronde ya.`
+        : hudLeader === 'imbang' ? 'Indikator dorongannya masih imbang, belum ada tim yang unggul.'
+        : 'Aku belum bisa memastikan tim mana yang lagi unggul dari layar, jadi nggak mau nebak.';
+      return directReply(answer);
+    }
     if (!idle && asksCurrentScore(comment)) {
       const answer = seenScores
         ? `Wins yang kebaca sekarang: Indonesia ${input.scores.indonesia}, Malaysia ${input.scores.malaysia}.`
         : 'Skor Wins-nya belum kebaca di panelku, jadi aku nggak mau asal sebut angka.';
       return directReply(answer);
     }
+    if (!idle && asksDistanceToFinish(comment))
+      return directReply('Jarak ke finis belum terbaca di panelku, jadi aku nggak mau nebak angka.');
+    if (!idle && asksRecentGiftSender(comment)) {
+      const gift = recentEvent(latestGift);
+      const answer = gift && gift.viewer !== 'penonton'
+        ? `${safeViewerName(gift.viewer)} barusan kirim ${safeViewerName(gift.giftName)}. Makasih ya!`
+        : 'Aku belum melihat info gift terbaru di data yang aku punya, jadi nggak mau nebak.';
+      return directReply(answer);
+    }
+    if (!idle && asksRecentFollow(comment)) {
+      const follow = recentEvent(latestFollow);
+      return directReply(follow ? `${safeViewerName(follow.viewer)} yang baru follow. Makasih ya!` : 'Aku belum melihat nama yang baru follow di data yang aku punya.');
+    }
+    if (!idle && asksRecentJoin(comment)) {
+      const join = recentEvent(latestJoin);
+      return directReply(join ? `${safeViewerName(join.viewer)} yang baru masuk. Welcome ya!` : 'Aku belum melihat nama penonton yang baru masuk di data yang aku punya.');
+    }
+    if (!idle && asksViewerCount(comment))
+      return directReply('Jumlah penonton saat ini belum terbaca di panelku, jadi aku nggak mau nebak.');
     const context = earlier.filter(item => gameRelated || !item.gameRelated)
       .map(item => `Penonton: ${item.comment}\nHost: ${item.answer}`).join('\n');
     const examples = matchedExamples(input.examples, comment);
@@ -466,7 +530,7 @@ async function connectLive(req, res) {
     connection.on('gift', data => {
       if (liveConnection !== connection) return;
       const event = normalizeGift(data);
-      if (event) emit(event);
+      if (event) { latestGift = { ...event, at:Date.now() }; emit(event); }
     });
     connection.on('like', data => {
       if (liveConnection !== connection) return;
@@ -493,6 +557,7 @@ async function connectLive(req, res) {
       if (seenFollows.size > 500) seenFollows.delete(seenFollows.values().next().value);
       const viewer = String(data.user?.uniqueId || data.user?.nickname || 'penonton').slice(0, 40);
       console.log(`TikTok: @${viewer} mengikuti LIVE.`);
+      latestFollow = { viewer, at:Date.now() };
       emit({ type:'follow', viewer });
     });
     connection.on('member', data => {
@@ -503,6 +568,7 @@ async function connectLive(req, res) {
       if (now - (seenJoins.get(join.id) || 0) < 10 * 60 * 1000) return;
       seenJoins.set(join.id, now);
       if (seenJoins.size > 500) seenJoins.delete(seenJoins.keys().next().value);
+      latestJoin = { viewer:join.viewer, at:now };
       emit({ type:'join', viewer:join.viewer });
     });
     connection.on('disconnected', () => {

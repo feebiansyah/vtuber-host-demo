@@ -162,6 +162,26 @@ async function main() {
     assert.equal(idle.attempts, 2);
     const score = await post('/api/reply', { ...input, comment:'sekarang Indonesia menang berapa kali?' });
     assert.match(score.answer, /belum kebaca/i);
+    const leaderUnknown = await post('/api/reply', { ...input, comment:'tim mana unggul sekarang?' });
+    assert.match(leaderUnknown.answer, /belum bisa memastikan/i);
+    assert.equal(leaderUnknown.source, 'direct');
+    const leaderKnown = await post('/api/reply', { ...input, comment:'tim mana unggul sekarang?',
+      scene:{ leader:'malaysia', at:Date.now() } });
+    assert.match(leaderKnown.answer, /Malaysia lagi unggul/i);
+    assert.match(leaderKnown.answer, /belum berarti menang ronde/i);
+    const distance = await post('/api/reply', { ...input, comment:'berapa meter lagi finish?' });
+    assert.match(distance.answer, /belum terbaca/i);
+    const sender = await post('/api/reply', { ...input, comment:'siapa yang baru gift?' });
+    assert.match(sender.answer, /belum melihat info gift/i);
+    assert.equal(sender.source, 'direct');
+    const recentGift = await post('/api/reply', { ...input, comment:'gift apa yang barusan masuk?' });
+    assert.match(recentGift.answer, /belum melihat info gift/i);
+    const recentFollow = await post('/api/reply', { ...input, comment:'siapa yang baru follow?' });
+    assert.match(recentFollow.answer, /belum melihat nama/i);
+    const recentJoin = await post('/api/reply', { ...input, comment:'siapa yang baru join?' });
+    assert.match(recentJoin.answer, /belum melihat nama/i);
+    const viewers = await post('/api/reply', { ...input, comment:'berapa penonton sekarang?' });
+    assert.match(viewers.answer, /belum terbaca/i);
     const knownScore = await post('/api/reply', { ...input, comment:'sekarang Indonesia menang berapa kali?',
       scores:{ indonesia:2, malaysia:1, at:Date.now() } });
     assert.match(knownScore.answer, /Indonesia 2, Malaysia 1/);
