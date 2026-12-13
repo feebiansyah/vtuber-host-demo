@@ -1,5 +1,16 @@
 PREVIEW HOST VTUBER AI (tes lokal)
 
+PANDUAN PERILAKU FANNY
+
+File fanny-playbook.json berisi prinsip dan contoh respons asli untuk Fanny
+berdasarkan ringkasan Marie Chan yang dikirim operator lewat Grok. Contoh
+yang sesuai dengan komentar dipilih otomatis saat aplikasi membuat jawaban.
+Contoh ini bukan kutipan Marie Chan dan ringkasan sumbernya belum dicek langsung
+ke video. Ini konteks tambahan pada setiap permintaan yang relevan, bukan
+pelatihan ulang bobot Qwen atau kemampuan belajar sendiri. Koreksi yang kamu
+simpan lewat panel tetap lebih diutamakan daripada contoh bawaan.
+
+
 1. Ekstrak ZIP ini ke satu folder.
 2. Salin diam.png dan bicara.png milikmu ke folder hasil ekstrak,
    sejajar dengan start-host.bat.

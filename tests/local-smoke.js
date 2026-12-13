@@ -187,6 +187,14 @@ async function main() {
     const rain = await post('/api/reply', { ...input, comment:'kenapa bisa hujan?' });
     assert.match(rain.answer, /Air menguap/i);
     assert.equal(rain.attempts, 2);
+    assert.match(requests.at(-1).messages[0].content, /Air menguap, berkumpul jadi awan/,
+      'Fanny playbook example should be present for a matching question');
+    const feedback = await post('/api/reply', { ...input, comment:'Jawaban kamu tadi nggak nyambung.' });
+    assert.match(feedback.answer, /yang tadi meleset/i);
+    assert.equal(feedback.source, 'direct');
+    const teasing = await post('/api/reply', { ...input, comment:'Gombalin aku dong.' });
+    assert.match(teasing.answer, /salting/i);
+    assert.equal(teasing.source, 'direct');
     const idle = await post('/api/reply', { ...input, viewer:'penonton', comment:'Uji suasana sepi', idle:true });
     assert.doesNotMatch(idle.answer, /makasih gift|barusan/i);
     assert.equal(idle.attempts, 2);
