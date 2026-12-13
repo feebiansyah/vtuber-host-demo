@@ -4,7 +4,7 @@
 function replyMood(comment, answer, { gameEvent = false } = {}) {
   const viewerText = String(comment || '');
   const spoken = String(answer || '');
-  const serious = /\b(?:meninggal|kematian|duka|kecelakaan|sakit|sedih|depresi|cemas|panik|takut|berduka|berantem|putus|kehilangan|kesepian|nangis|menangis)\b/i;
+  const serious = /\b(?:meninggal|kematian|duka|kecelakaan|sakit|sedih|capek|depresi|cemas|panik|takut|berduka|berantem|putus|kehilangan|kesepian|nangis|menangis)\b/i;
   if (serious.test(viewerText) || serious.test(spoken)) return 'soft';
 
   // A playful reprimand can sound firmer without making a random viewer
@@ -12,7 +12,7 @@ function replyMood(comment, answer, { gameEvent = false } = {}) {
   if (/\b(?:ih|duh|apaan sih|jangan gitu|nyebelin|rese|usil)\b/i.test(spoken) &&
       /\b(?:usil|ngejek|ejek|bodoh|jelek|bot|spam|bohong|cup[u]|kalah|payah)\b/i.test(viewerText)) return 'annoyed';
 
-  const surprised = /(?:^|[.!?]\s*)(?:astaga|ya ampun|hah[!?]|serius[!?]|kok bisa\b)|\b(?:aku|bikin aku)\s+kaget\b/i;
+  const surprised = /(?:^|[.!?]\s*)(?:astaga|ya ampun|hah[!?]|kok bisa\b)|\b(?:aku|bikin aku)\s+kaget\b/i;
   if (surprised.test(spoken)) return 'hype';
 
   const cheerful = /\b(?:wkwk+|haha+|hehe+|hihi+|ngakak|lucu|hore|mantap|keren|seru|asik|asyik|senang|seneng)\b/i;

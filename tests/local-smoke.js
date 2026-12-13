@@ -11,6 +11,7 @@ const { normalizeGift, normalizeLike } = require('../gift-event');
 const base = 'http://127.0.0.1:8787';
 const requests = [];
 let retryCount = 0;
+const attempts = new Map();
 const mock = http.createServer(async (req, res) => {
   let raw = '';
   for await (const chunk of req) raw += chunk;
@@ -18,8 +19,22 @@ const mock = http.createServer(async (req, res) => {
   requests.push(data);
   const question = data.messages[1].content;
   const latest = question.match(/Penonton bernama [^\n]+ menulis: ([^\n]+)/)?.[1] || question;
+  const attempt = (attempts.get(latest) || 0) + 1;
+  attempts.set(latest, attempt);
   const content = latest.includes('huruf lain')
     ? ++retryCount === 1 ? '你好' : 'Ih, itu bukan bahasa Indonesia. Coba lagi ya.'
+    : latest.includes('capek banget') ? attempt === 1
+      ? 'Rani, udah capek ya? Aku ngerti, tadi game juga seru-seru gitu kan. Aih, rasanya aku juga pengin nangis sama kamu.'
+      : 'Duh, berat ya. Istirahat sebentar nggak apa-apa, aku temenin ngobrol.'
+    : latest.includes('Fanny kok kalah') ? attempt === 1
+      ? 'Fanny sering kali gampang terbawa suasana ya, Rani. Kita coba balikin skornya nanti! Wkwk'
+      : 'Ih, jangan ngeledek dulu, aku masih bisa comeback kok.'
+    : latest.includes('lagi ngapain') ? attempt === 1
+      ? 'Hai Rani, lagi luang aja nih. Udah ngapain? Pokoknya masih nantikan khabar dari kamu!'
+      : 'Lagi nemenin kamu di sini. Eh, hari kamu gimana?'
+    : latest.includes('santai sambil nonton') ? attempt === 1
+      ? 'Oh senang banget, Rani! Aku baru nyedot mie instan, enak gitu loh. Serius? Kamu juga lagi santai aja ya?'
+      : 'Asik, temenin aku di sini ya. Kamu lagi santai sambil ngapain?'
     : latest.includes('lagi sedih') ? 'Duh, berat ya. Aku dengerin kamu kok.'
     : latest.includes('bot jelek') ? 'Ih, jangan ngejek gitu dong, aku bisa ngambek.'
     : latest.includes('bot ya?') ? 'Iya, aku VTuber AI. Tapi ngobrol sama kamu tetap seru kok.'
@@ -92,13 +107,19 @@ async function main() {
     assert.equal(requests.length, 0, 'Name should not call model');
     const age = await post('/api/reply', { ...input, comment:'umur kamu berapa?' });
     assert.match(age.answer, /21/);
-    assert.match(requests.at(-1).messages[0].content, /Umur karakter host adalah 21 tahun/);
-    assert.match(requests.at(-1).messages[0].content, /Pakai aku-kamu/);
-    assert.match(requests.at(-1).messages[1].content, /nama kamu siapa/);
+    assert.equal(requests.length, 0, 'Known age should be answered immediately');
     const sadness = await post('/api/reply', { ...input, comment:'aku lagi sedih' });
     assert.equal(sadness.mood, 'soft');
+    assert.match(requests.at(-1).messages[0].content, /Pakai aku-kamu/);
+    const curhat = await post('/api/reply', { ...input, comment:'hari ini aku capek banget, rasanya pengin nangis' });
+    assert.equal(curhat.mood, 'soft');
+    assert.doesNotMatch(curhat.answer, /game|aku juga pengin nangis/i);
+    assert.equal(attempts.get('hari ini aku capek banget, rasanya pengin nangis'), 2);
     const tease = await post('/api/reply', { ...input, comment:'kamu bot jelek' });
     assert.equal(tease.mood, 'annoyed');
+    const gameTease = await post('/api/reply', { ...input, comment:'ih Fanny kok kalah terus, payah deh' });
+    assert.match(gameTease.answer, /aku/);
+    assert.equal(attempts.get('ih Fanny kok kalah terus, payah deh'), 2);
     const identity = await post('/api/reply', { ...input, comment:'kamu bot ya?' });
     assert.match(identity.answer, /AI/);
     const viewerName = await post('/api/reply', { ...input, comment:'sebut nama aku' });
@@ -107,6 +128,17 @@ async function main() {
     assert.doesNotMatch(offTopic.answer, /country push|tim indonesia|tim malaysia/i);
     const game = await post('/api/reply', { ...input, comment:'ini game apa?' });
     assert.match(game.answer, /Country Push/);
+    assert.match(game.answer, /ketik Indonesia atau Malaysia/i);
+    const score = await post('/api/reply', { ...input, comment:'sekarang Indonesia menang berapa kali?' });
+    assert.match(score.answer, /belum kebaca/i);
+    const knownScore = await post('/api/reply', { ...input, comment:'sekarang Indonesia menang berapa kali?',
+      scores:{ indonesia:2, malaysia:1, at:Date.now() } });
+    assert.match(knownScore.answer, /Indonesia 2, Malaysia 1/);
+    const casual = await post('/api/reply', { ...input, comment:'lagi ngapain?' });
+    assert.doesNotMatch(casual.answer, /khabar/i);
+    const followup = await post('/api/reply', { ...input, comment:'aku juga lagi santai sambil nonton kamu' });
+    assert.doesNotMatch(followup.answer, /mie instan|aku baru/i);
+    assert.equal(replyMood('lagi ngapain?', 'Serius? Kamu lagi santai?'), 'normal');
     const nonLatin = await post('/api/reply', { ...input, comment:'coba jawab pakai huruf lain' });
     assert.ok(!/[\u3400-\u9fff]/.test(nonLatin.answer));
     assert.equal(retryCount, 2);
