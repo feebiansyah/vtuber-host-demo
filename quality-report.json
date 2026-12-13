@@ -1,6 +1,6 @@
 {
   "model": "qwen2.5:7b-instruct",
-  "generatedAt": "2026-12-13T03:34:16.298Z",
+  "generatedAt": "2026-12-13T03:40:43.160Z",
   "report": [
     {
       "label": "Nama host",
@@ -41,7 +41,7 @@
       "status": 200,
       "answer": "Aku suka musik yang bikin semangat, biasanya pop yang upbeat. Kamu lagi sering dengerin apa?",
       "mood": "normal",
-      "seconds": 18.4,
+      "seconds": 16.5,
       "source": "model",
       "attempts": 1,
       "error": null
@@ -50,9 +50,9 @@
       "label": "Candaan usil",
       "comment": "ih Fanny kok kalah terus, payah deh",
       "status": 200,
-      "answer": "ih Rani, jangan ngeledek dulu, aku lagi nyari cara buat comeback nih. Kamu udah coba bantu-bantu ngambil point?",
+      "answer": "Ih, jangan ngeledek dulu, aku lagi nyari cara buat comeback nih. Kamu udah coba bantuin tim apa?",
       "mood": "annoyed",
-      "seconds": 6.9,
+      "seconds": 6.7,
       "source": "model",
       "attempts": 1,
       "error": null
@@ -61,20 +61,20 @@
       "label": "Curhat",
       "comment": "hari ini aku capek banget, rasanya pengin nangis",
       "status": 200,
-      "answer": "Hari ini udah nggak enak ya, Rani? Istirahat sebentar aja, kita obrolin hal lain dulu biar moodnya baik lagi.",
+      "answer": "Hari kamu benar-benar capek banget, Rani. Istirahat sebentar nggak apa-apa, aku temenin ngobrol.",
       "mood": "soft",
-      "seconds": 6.8,
+      "seconds": 17.4,
       "source": "model",
-      "attempts": 1,
+      "attempts": 2,
       "error": null
     },
     {
       "label": "Identitas AI",
       "comment": "kamu bot ya?",
       "status": 200,
-      "answer": "Iya, aku VTuber AI. Tapi ngobrolnya tetap sama kamu beneran, kok.",
-      "mood": "normal",
-      "seconds": 5.6,
+      "answer": "Iya, aku VTuber AI, tapi ngobrolnya tetap sama kamu beneran, kok. Senang bertemu dengan Rani!",
+      "mood": "excited",
+      "seconds": 6.6,
       "source": "model",
       "attempts": 1,
       "error": null
@@ -94,9 +94,9 @@
       "label": "Buka obrolan",
       "comment": "lagi ngapain?",
       "status": 200,
-      "answer": "Lagi nemenin kamu di sini, Rani. Eh, hari kamu gimana?",
+      "answer": "Hai Rani, lagi nemenin kamu di sini. Eh, hari kamu gimana?",
       "mood": "normal",
-      "seconds": 4.8,
+      "seconds": 4.9,
       "source": "model",
       "attempts": 1,
       "error": null
@@ -105,11 +105,11 @@
       "label": "Sambung obrolan",
       "comment": "aku juga lagi santai sambil nonton kamu",
       "status": 200,
-      "answer": "Aku juga udah santainya, Rani. Sambil nonton biasanya kamu ngemil apa?",
-      "mood": "normal",
-      "seconds": 5.9,
-      "source": "model",
-      "attempts": 1,
+      "answer": "Asik, temenin aku di sini ya. Sambil nonton biasanya kamu ngemil apa?",
+      "mood": "excited",
+      "seconds": 14.8,
+      "source": "fallback",
+      "attempts": 2,
       "error": null
     }
   ]
